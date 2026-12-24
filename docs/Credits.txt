@@ -1,0 +1,37 @@
+COURT OF SNOW AND WATER   /   AIRE
+Environment design, lighting and procedural art
+
+An imagined court opens onto a mountain landscape. The camera leaves the symmetry of the entrance, passes the fountain, moves out to the terrace and returns along a gallery of pierced plaster. The film follows that turn without cutting. The studies explore how a precise ceramic repeat, carved stone, moving water and an evolving cloud silhouette work together across the walk.
+
+Portfolio sequence
+Place the silent assembly study after the camera plan and before the modular breakdown. Each board is 2,400 pixels wide. The assembly animation uses simplified shading and the courtyard meshes extracted from the USD scene. Its sequence groups elements by function. The film itself is a separate 47-second real-time Unreal Engine render. Its path-tracing comparisons are still tests.
+
+01   Court of Snow and Water
+02   A path through shade
+03   Assembling the court
+04   A family of parts
+05   The mirador
+06   A family of cuts
+07   From compass to glaze
+08   A bevel around every cut
+09   The material library
+10   Light on the glaze
+11   The weight of water
+12   A trace of the wind
+13   A composed landscape
+14   A place on the ridge
+15   The cloud above the ridge
+16   The moving sun
+17   After the sun drops
+18   The shape of light
+19   Anatomy of the scene
+20   From stage to screen
+21   Return to the court
+
+Source and rights notes
+Terrain adapted from MDT05 del Instituto Geográfico Nacional de España · CC BY 4.0. Resampled, compressed and reshaped with erosion and a fictional reservoir.
+Terrain products    https://pnoa.ign.es/web/portal/pnoa-lidar/productos-a-descarga
+Licence             https://creativecommons.org/licenses/by/4.0/
+The scenery is fictional. Tree placement, architecture and snow cover are artistic interpretations.
+The landscape incorporates four project-library Megascans surfaces in rendered views only. No original scan textures are included.
+The images with a Sierra label are development studies. The film frames marked Aire use the sequence display transform. The studio isolates and preview spheres are illustrations made from project meshes and texture maps.
