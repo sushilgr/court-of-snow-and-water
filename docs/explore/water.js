@@ -1,0 +1,43 @@
+// Each source frame has its own topology. Draw from persistent GPU buffers,
+// with sub-frame advection and the original overlapping tail of the simulation.
+import {dataBuffer,group,moduleCheck} from './renderer.js';
+import {waterData} from './simulation.js';
+export async function spring(device,frame,sampler,wasm,get,samples,compact){
+ const textures=device.createTexture({label:'Basin impacts',size:[128,192,60],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
+ function ingest({surface,index,layer,impacts,num}){
+  const vb=dataBuffer(device,surface,GPUBufferUsage.VERTEX,'FLIP');
+  const ib=dataBuffer(device,index,GPUBufferUsage.INDEX,'FLIP indices');
+  device.queue.writeTexture({texture:textures,origin:[0,0,layer]},impacts,{bytesPerRow:128*4,rowsPerImage:192},[128,192,num]);
+  return {vb,ib};
+ }
+ const [water,shader]=await Promise.all([waterData(get,wasm,compact,ingest),get('flow.wgsl')]);
+ const module=device.createShaderModule({label:'FLIP',code:new TextDecoder().decode(shader)});
+ await moduleCheck(module,'Water');
+ const blend={color:{srcFactor:'src-alpha',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'zero',dstFactor:'one'}};
+ async function pipeline(name,step){
+  const buffers=step?[{stepMode:step,arrayStride:12,attributes:[{format:'sint16x4',offset:0,shaderLocation:0},{format:'unorm8x4',offset:8,shaderLocation:1}]}]:[];
+  const p=await device.createRenderPipelineAsync({layout:'auto',label:'Spring • '+name,
+    vertex:{module,entryPoint:name+'VS',buffers},fragment:{module,entryPoint:name+'FS',targets:[{format:'rgba8unorm',blend}]},
+    depthStencil:{format:'depth24plus',depthWriteEnabled:name==='pool',depthCompare:'less-equal'},
+    multisample:{count:samples},primitive:{cullMode:'none',topology:'triangle-list'}});
+  const g=group(device,p,name==='pool'?[[0,frame],[1,sampler],[2,textures.createView()]]:[[0,frame]]);
+  return (pass)=>{pass.setPipeline(p);pass.setBindGroup(0,g)};
+ }
+ const [basin,film,spray]=await Promise.all([pipeline('pool'),pipeline('water','vertex'),pipeline('spray','instance')]);
+ function draw(pass){
+  const draws=water.count;
+  if(!draws)return;
+  basin(pass);pass.draw(6,3);
+  film(pass);
+  for(let i=0;i<draws;i++){
+   const f=water.at(i);
+   pass.setVertexBuffer(0,f.vb);pass.setIndexBuffer(f.ib,'uint16');pass.drawIndexed(f.count,1,f.index,f.base,i);
+  }
+  spray(pass);
+  for(let i=0;i<draws;i++){
+   const f=water.at(i);pass.setVertexBuffer(0,f.vb);pass.draw(6,f.total,i*6,f.beads);
+  }
+ }
+ water.draw=draw;
+ return water;
+}

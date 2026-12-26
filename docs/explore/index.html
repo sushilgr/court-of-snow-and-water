@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Court of Snow and Water · Walk the court</title>
+<meta name="description" content="An interactive Andalusian courtyard. Follow the camera from the entrance to the Sierra Nevada or take your own path through the garden.">
+<meta name="theme-color" content="#101617">
+<link rel="canonical" href="https://sushilgr.github.io/court-of-snow-and-water/explore/">
+<meta property="og:title" content="Court of Snow and Water · Walk the court">
+<meta property="og:type" content="website">
+<meta property="og:description" content="Walk through an Andalusian courtyard in your browser. Explore the fountain, carved galleries and mountain terrace in real time.">
+<meta property="og:url" content="https://sushilgr.github.io/court-of-snow-and-water/explore/">
+<meta property="og:image" content="https://sushilgr.github.io/court-of-snow-and-water/share.jpg">
+<meta property="og:image:alt" content="A limestone arch frames a tiered fountain and the Sierra Nevada.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../mark.svg" type="image/svg+xml">
+<link rel="preload" href="court.webp" as="image">
+<link rel="stylesheet" href="court.css">
+<script type="module" src="player.js"></script>
+</head>
+<body data-mode="cover">
+<svg class="defs" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="rosette" viewBox="-48 -48 96 96"><path id="lobe" d="M0 -45 12 -18 0 -10 -12 -18Z M0 -45 17 -41 12 -18M0 -45 -17 -41 -12 -18"/><use href="#lobe" transform="rotate(45)"/><use href="#lobe" transform="rotate(90)"/><use href="#lobe" transform="rotate(135)"/><use href="#lobe" transform="rotate(180)"/><use href="#lobe" transform="rotate(225)"/><use href="#lobe" transform="rotate(270)"/><use href="#lobe" transform="rotate(315)"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M6 3.8v16.4L20 12Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+<symbol id="compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6"/><path d="m16.3 7.7-2.7 5.9-5.9 2.7 2.7-5.9Z"/><path d="m10.4 10.4 3.2 3.2"/></symbol>
+<symbol id="audio" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9a4.5 4.5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Zm13 .5 5 5m-5 0 5-5"/></symbol>
+<symbol id="fit" viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6M9 20H3v-5"/></symbol>
+<symbol id="contract" viewBox="0 0 24 24"><path d="M9 4v5H3m18 0h-6V4M3 15h6v5m6 0v-5h6"/></symbol>
+<symbol id="divide" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M12 2v20M5.5 8h3m-3 4h3m-3 4h3"/></symbol>
+<symbol id="sliders" viewBox="0 0 24 24"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14m-14 0L19 5"/></symbol>
+<symbol id="left" viewBox="0 0 24 24"><path d="m15.5 5-7 7 7 7"/></symbol>
+<symbol id="right" viewBox="0 0 24 24"><path d="m8.5 5 7 7-7 7"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M5 19 18 6M6 6h12v12"/></symbol>
+</defs></svg>
+<main id="stage" aria-label="Court of Snow and Water">
+ <div id="view">
+  <canvas id="court" tabindex="0" aria-label="Interactive courtyard. Use the arrow keys to walk and turn, or drag to look around. Press the question mark key for controls."></canvas>
+  <div id="still"></div>
+  <div id="split" hidden>
+   <img id="reference" alt="Graded reference from the saved Resolve timeline">
+   <span class="tag before">Resolve</span><span class="tag after">Real time</span>
+   <span id="divider" aria-hidden="true"><i>‹ &nbsp; ›</i></span>
+   <input type="range" aria-label="Compare Resolve on the left with real time on the right" value="50" id="fraction" min="0" max="100">
+  </div>
+ </div>
+ <div id="shade"></div>
+ <header class="chrome">
+  <a class="brand" href="../" aria-label="Return to the environment breakdown"><svg><use href="#rosette"/></svg><span>Aire</span></a>
+  <div id="tools">
+   <a class="textLink" href="../">Breakdown <svg><use href="#arrow"/></svg></a>
+   <button id="audioButton" aria-label="Enable sound" title="Enable sound (M)" aria-pressed="false" disabled><svg><use href="#mute"/></svg></button>
+   <button id="match" aria-label="Compare with Resolve" title="Compare with Resolve (C)" disabled><svg><use href="#divide"/></svg></button>
+   <button id="settings" aria-label="Controls and settings" title="Controls and settings (?)" disabled><svg><use href="#sliders"/></svg></button>
+   <button id="full" aria-label="Enter fullscreen" title="Fullscreen (F)"><svg><use href="#fit"/></svg></button>
+  </div>
+ </header>
+ <section id="cover">
+  <p class="eyebrow"><span class="hairline"></span> An interactive courtyard</p>
+  <h1>Court of Snow<br><em>and Water</em></h1>
+  <div class="actions" id="start" hidden>
+   <button id="watch" class="pill light"><svg><use href="#play"/></svg>Guided walk</button>
+   <button id="walk" class="pill"><svg><use href="#compass"/></svg>Explore freely</button>
+  </div>
+  <div id="progress" role="status"><div><span id="activity">Entering the court</span><output id="percent">0%</output></div><div id="track"><i></i></div></div>
+  <div id="fallback" hidden>
+   <p id="message"></p>
+   <div class="actions"><a class="pill light" href="../media/walk.mp4"><svg><use href="#play"/></svg>Play the film</a><a class="pill" href="../">View breakdown</a><button id="retry">Try again</button></div>
+  </div>
+  <noscript><a class="pill light" href="../media/walk.mp4">Watch the film</a></noscript>
+ </section>
+ <div id="imprint" class="eyebrow">Sushil Gangaraju <span></span> <span id="engine">WebGPU</span></div>
+ <section id="tour" class="chrome" aria-label="Guided walk" hidden>
+  <div id="stop"><span id="number"></span><span id="place"></span></div>
+  <div class="transport">
+   <button id="toggle" aria-label="Pause the walk" title="Play or pause (Space)"><svg><use href="#pause"/></svg></button>
+   <output id="time">0:00</output><div class="strip"><div id="bar"><i></i></div><input type="range" aria-label="Walk position" id="timeline" min="0" max="1127" step="0.1" value="0"><div id="ticks"></div></div><span class="length">1:03</span>
+   <button class="pill mini" id="leaveTour" title="Leave the camera path (E)"><svg><use href="#compass"/></svg>Explore</button>
+  </div>
+ </section>
+ <section id="free" class="chrome" hidden>
+  <button class="pill mini" id="rejoin"><svg><use href="#play"/></svg>Guided walk</button>
+  <button id="places" class="pill mini">Viewpoints <svg><use href="#right"/></svg></button>
+ </section>
+ <div id="steer" hidden aria-label="Drag to walk"><div></div></div>
+ <div id="comparison" hidden>
+   <header><span class="eyebrow">Grade comparison</span><button id="done" aria-label="Close comparison" class="pill mini">Done <svg><use href="#close"/></svg></button></header>
+   <footer><button id="prev" aria-label="Previous viewpoint"><svg><use href="#left"/></svg></button><div><span id="which"></span><small id="tc"></small></div><button id="next" aria-label="Next viewpoint"><svg><use href="#right"/></svg></button></footer>
+ </div>
+ <button id="reveal" title="Show controls" aria-label="Show controls" hidden><svg><use href="#sliders"/></svg></button>
+ <output id="notify" role="status"></output>
+ <output id="speed" hidden></output>
+ <div id="shutter" aria-hidden="true"></div>
+</main>
+<dialog id="controls" aria-labelledby="menu-title">
+ <div class="caption"><h2 id="menu-title">Walk the court</h2><button id="dismiss" aria-label="Close settings"><svg><use href="#close"/></svg></button></div>
+ <p id="howto"></p>
+ <h3>Viewpoints</h3><div id="viewpoints"></div>
+ <h3>Display</h3>
+ <label>Color <select id="color"><option value="1">Resolve match</option><option value="0">Before grade</option></select></label>
+ <label>Quality <select id="quality"><option value="auto">Adaptive · 60 fps</option><option value="native">High detail</option><option value="light">Performance</option></select></label>
+ <label>Frame rate <input type="checkbox" id="rate"></label>
+ <label>Guided camera blur <input type="checkbox" id="blur" checked></label>
+ <label>Reduce motion <input type="checkbox" id="reduce"></label>
+ <button id="compareMore" class="row">Compare with Resolve <svg><use href="#divide"/></svg></button>
+ <button id="home" class="row">Return to title <svg><use href="#right"/></svg></button>
+ <p class="meta"><a href="../">Project breakdown ↗</a> <span>·</span> <a href="../media/walk.mp4">Watch the film ↗</a></p>
+</dialog>
+</body></html>

@@ -1,11 +1,12 @@
 # Court of Snow and Water
 
-[**Explore the interactive breakdown**](https://sushilgr.github.io/court-of-snow-and-water/) · [Watch the 90-second reel](https://sushilgr.github.io/court-of-snow-and-water/Reel/) · [Watch *Walk the Court*](https://sushilgr.github.io/court-of-snow-and-water/media/walk.mp4)
+[**Walk the court in 3D**](https://sushilgr.github.io/court-of-snow-and-water/explore/) · [Explore the interactive breakdown](https://sushilgr.github.io/court-of-snow-and-water/) · [Watch the 90-second reel](https://sushilgr.github.io/court-of-snow-and-water/Reel/) · [Watch *Walk the Court*](https://sushilgr.github.io/court-of-snow-and-water/media/walk.mp4)
 
 [![The fountain and snow line seen through the carved arch](docs/share.jpg)](https://sushilgr.github.io/court-of-snow-and-water/)
 
 A 47-second camera move takes us from the shade of an Andalusian courtyard to a mountain overlook and back through a gallery of pierced plaster. The breakdown follows the choices behind that walk, from the proportions of the horseshoe arch to the fall of light across the fountain.
 
+- [Walk freely in your browser](https://sushilgr.github.io/court-of-snow-and-water/explore/?walk) or [compare the live scene with the saved Resolve grade](https://sushilgr.github.io/court-of-snow-and-water/explore/?compare=168). See the [controls and WebGPU implementation](docs/explore/README.md).
 - [Assemble the courtyard](https://sushilgr.github.io/court-of-snow-and-water/#build) and [follow the camera on the plan](https://sushilgr.github.io/court-of-snow-and-water/#walk).
 - Inspect the [modular architecture](https://sushilgr.github.io/court-of-snow-and-water/#stone), [Zellige constructions](https://sushilgr.github.io/court-of-snow-and-water/#cut) and [material studies](https://sushilgr.github.io/court-of-snow-and-water/#surface).
 - Explore the [fountain simulation](https://sushilgr.github.io/court-of-snow-and-water/#spring), [foliage](https://sushilgr.github.io/court-of-snow-and-water/#leaf) and [landscape](https://sushilgr.github.io/court-of-snow-and-water/#range).
