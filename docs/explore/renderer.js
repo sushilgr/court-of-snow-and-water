@@ -1,8 +1,9 @@
-import {fall} from './wind.js';
-import {spring} from './water.js';
+import {openGrove} from './orchard.js?v=2';
+import {fall} from './wind.js?v=2';
+import {spring} from './water.js?v=2';
 // WebGPU renderer. The player runs entirely from this directory.
 import {fetchBytes,uncompress} from './assets.js';
-import {images,bitmap} from './simulation.js';
+import {images,bitmap} from './simulation.js?v=2';
 const U=globalThis.GPUTextureUsage, B=globalThis.GPUBufferUsage;
 export async function moduleCheck(mod,label){
  const report=await mod.getCompilationInfo();
@@ -18,12 +19,15 @@ function useRoom(wasm,n){
  if(pages>0)wasm.memory.grow(pages);
 }
 const imports={math:Math};
-export function simulation(module,route,patches,meter){
+export function simulation(module,route,patches,meter,outer=null){
  const bin=new WebAssembly.Instance(module,imports).exports;
  const start=bin.start(),offset=(start+route.length+15)&~15;
  const lens=offset+patches.byteLength;
  if(meter.byteLength%192!==0||meter.byteLength>196608)throw Error('Lens calibration data');
- useRoom(bin,lens+meter.byteLength);
+ const plot=lens+meter.byteLength;
+ const size=outer?outer.byteLength:0;
+ useRoom(bin,plot+size);
+ if(outer)new Uint8Array(bin.memory.buffer,plot,size).set(outer);
  new Uint8Array(bin.memory.buffer,lens,meter.byteLength).set(meter);
  new Uint8Array(bin.memory.buffer,start,route.length).set(route);
  new Uint8Array(bin.memory.buffer,offset,patches.byteLength).set(patches);
@@ -31,15 +35,15 @@ export function simulation(module,route,patches,meter){
  if(!index)throw Error('Missing walk data');
  const count=patches.byteLength/32;
  const uniforms=new Float32Array(bin.memory.buffer,index,88);
- const visible=new Uint32Array(bin.memory.buffer,bin.batches(),2*count);
- return {bin,uniforms,visible,cull:(x,y)=>{bin.lens(lens,meter.byteLength/192);return bin.cull(offset,count,x,y)}};
+ const visible=new Uint32Array(bin.memory.buffer,bin.batches(),2*Math.max(count,size/32));
+ return {bin,uniforms,visible,cullGrove:(x,y)=>bin.cull(plot,size/32,x,y),cull:(x,y)=>{bin.lens(lens,meter.byteLength/192);return bin.cull(offset,count,x,y)}};
 }
-export async function unpack(bytes,module,makeBuffer){
+export async function unpack(bytes,module,makeBuffer,scale=1250){
  const data=await uncompress(bytes);
  const h=new Uint32Array(data.buffer,0,10);
  if(h[0]!==0x45524941||h[1]!==3)throw Error('Invalid environment data');
  const [, ,vertices,indices,chunks,pages,dim]=h;
- if(vertices>5500000||indices>20000000||chunks>6000||h[7]!==1250||pages>24||dim>4096)throw Error('Unsupported scene size');
+ if(vertices>5500000||indices>20000000||chunks>6000||h[7]!==scale||pages>24||dim>4096)throw Error('Unsupported scene size');
  const bin=new WebAssembly.Instance(module,imports).exports;
  const start=bin.start(), v=(start+data.length+15)&~15, i=v+16*vertices;
  useRoom(bin,i+4*indices);
@@ -107,7 +111,7 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
  const lighting=compact?get('assets/arcade.bin').then(data=>images(data,7)):null;
  const panorama=compact?get('assets/sierras.bin').then(data=>images(data,6)):null;
  async function photo(name,tex=null,k=0){
-  const bytes=compact?(tex?(await lighting)[k]:(await panorama)[k]):await get('assets/'+name+'.webp');
+  const bytes=compact?(tex?(await lighting)[k]:(await panorama)[k]):await get('assets/'+name+'.webp'+(tex?'':'?v=2'));
   const img=await bitmap(bytes);
   if(!tex)k=0;
   if(!tex)tex=device.createTexture({label:name,size:[img.width,img.height],format,usage:texUsage});
@@ -129,11 +133,11 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
    mip(tiles,9,8);
  })();
  const shaderPromise=(async()=>{
-  const code=new TextDecoder().decode(await get('day.wgsl'));
+  const code=new TextDecoder().decode(await get('day.wgsl?v=2'));
   const module=device.createShaderModule({label:'Aire',code});await moduleCheck(module,'Daylight');
   function pipeline(label,vs,fs,buffers=[],depth=true){
    return device.createRenderPipelineAsync({label,layout:'auto',vertex:{module,entryPoint:vs,buffers},
-    fragment:{module,entryPoint:fs,targets:[{format:depth?format:swap}]},
+    fragment:{module,entryPoint:fs,constants:depth?{}:{multisampled:samples>1},targets:[{format:depth?format:swap}]},
     depthStencil:depth?{format:depthFormat,depthWriteEnabled:vs==='courtVS',depthCompare:vs==='courtVS'?'less':'less-equal'}:undefined,
     multisample:{count:depth?samples:1},primitive:{topology:'triangle-list',cullMode:'none'}});
   }
@@ -143,15 +147,16 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
  const meshPromise=(async()=>unpack(await get(compact?'assets/court-lite.gz':'assets/court.gz'),await wasm,(bytes,kind)=>dataBuffer(device,bytes,kind==='index'?B.INDEX:B.VERTEX,kind)))();
  const airPromise=fall(device,frame,sampler,samples,get);
  const waterPromise=wasm.then(module=>spring(device,frame,sampler,module,get,samples,compact));
- const reliefPromise=get('assets/relief.bin');
+ const groveReady=compact||samples===1?null:openGrove(device,frame,sampler,get,wasm,samples);
+ const reliefPromise=get(groveReady?'assets/ridge.bin':'assets/relief.bin');
  const skyPromise=Promise.all(Array.from({length:6},(_,i)=>photo('range-'+i,null,i)));
  const charts=(async()=>{for(let n=0;n<pages;n+=2){
   await Promise.all(Array.from({length:Math.min(2,pages-n)},(_,i)=>photo('light-'+(n+i),field,n+i)));
  }mip(field,pages,levels);})();
- const [[pip,sky,output],route,module,lookup,mesh,range,water,air,meter]=await Promise.all([shaderPromise,get('assets/path.bin'),wasm,get('assets/sun.lut'),meshPromise,skyPromise,waterPromise,airPromise,get('assets/response.bin'),charts,detailReady]);
+ const [[pip,sky,output],route,module,lookup,mesh,range,water,air,meter,grove]=await Promise.all([shaderPromise,get('assets/path.bin'),wasm,get('assets/sun.lut'),meshPromise,skyPromise,waterPromise,airPromise,get('assets/response.bin?v=2'),groveReady,charts,detailReady]);
  if(mesh.pages!==pages)throw Error('Material library mismatch');
  device.queue.writeTexture({texture:lut},lookup,{bytesPerRow:64,rowsPerImage:16},[16,16,16]);
- const {bin,uniforms:camera,visible,cull}=simulation(module,route,mesh.patches,meter);
+ const {bin,uniforms:camera,visible,cull,cullGrove}=simulation(module,route,mesh.patches,meter,grove?.mesh.patches);
  const faces=group(device,pip,[[0,frame],[1,sampler],[2,field.createView()],[11,tiles.createView()],[12,wrap]]);
  const grid=(await reliefPromise);
  const depthWords=new Uint16Array(grid.buffer);
@@ -184,7 +189,7 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
  const timing=stamp?device.createBuffer({size:32,usage:B.QUERY_RESOLVE|B.COPY_SRC}):null;
  const reader=stamp?device.createBuffer({size:32,usage:B.COPY_DST|B.MAP_READ}):null;
  let busy=false,drawNo=0;
- const info={gpu:adapter.info?.architecture||'',vertices:mesh.vertices,triangles:mesh.indices/3,transfer:total,width:0,height:0,visible:0,batches:0,times:[]};
+ const info={gpu:adapter.info?.architecture||'',vertices:mesh.vertices+(grove?.mesh.vertices||0),triangles:(mesh.indices+(grove?.mesh.indices||0))/3,transfer:total,width:0,height:0,visible:0,batches:0,times:[]};
  function draw(time,grade=1,motion=1,zoom=1,shutter=0){
   const gate=Math.max(16/9,w/h);
   const tx=(18/19.5)*(w/h)/gate*zoom,ty=tx*h/w;
@@ -201,9 +206,12 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
   for(let i=0;i<n;i++){
    const j=visible[2*i+1];pass.drawIndexed(j,1,visible[2*i]);count+=j;
   }
-  air.draw(pass);pass.setPipeline(sky);pass.setBindGroup(0,skybox);pass.setVertexBuffer(0,depthMap);pass.setIndexBuffer(gridBuffer,'uint32');pass.drawIndexed(gridIndex.length);water.draw(pass);
+  air.draw(pass);pass.setPipeline(sky);pass.setBindGroup(0,skybox);pass.setVertexBuffer(0,depthMap);pass.setIndexBuffer(gridBuffer,'uint32');pass.drawIndexed(gridIndex.length);
+  const trees=grove?cullGrove(tx,ty):0;
+  if(trees)count+=grove.draw(pass,trees,visible);
+  water.draw(pass);
   pass.end();
-  info.batches=n;info.visible=count/3;info.width=w;info.height=h;
+  info.batches=n+trees;info.visible=count/3;info.width=w;info.height=h;
   const finish=enc.beginRenderPass({label:'Screen',timestampWrites:ts(2),colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
   finish.setPipeline(output);finish.setBindGroup(0,screen);finish.draw(3);finish.end();
   if(trial){enc.resolveQuerySet(query,0,4,timing,0);enc.copyBufferToBuffer(timing,0,reader,0,32);}

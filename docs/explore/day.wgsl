@@ -20,7 +20,7 @@ struct View {
 fn project(world:vec3f)->vec4f{
  let d=world-cam.eye.xyz;
  let z=dot(d,cam.heading.xyz);
- return vec4f(dot(d,cam.right.xyz)/cam.right.w,-dot(d,cam.down.xyz)/cam.down.w,z*1.001-.043,z);
+ return vec4f(dot(d,cam.right.xyz)/cam.right.w,-dot(d,cam.down.xyz)/cam.down.w,z*1.000112-.043,z);
 }
 struct Face {
  @builtin(position) position:vec4f,
@@ -119,6 +119,28 @@ struct Face {
     c+=vec3f(1.,.864,.648)*energy*(spec*.144+.043*pow(grazing,4.))*f;
   }
  }
+
+ // Measured warm and cool response in shade and light for the individual finishes.
+ // Keep this separate from the film transform so it also reads in a free walk.
+ let lamp=smoothstep(.255,.623,luma(c));
+ if(id==1){c+=mix(vec3f(-.011,-.007,-.004),vec3f(.010,.009,.021),lamp);}
+ if(id==2){c+=mix(vec3f(.009,.004,.008),vec3f(.034,.029,.041),lamp);}
+ if(id==3){c+=mix(vec3f(-.008,-.004,-.002),vec3f(.013,.039,.045),lamp);}
+ if(id==4){c+=mix(vec3f(-.015,-.013,-.013),vec3f(.038,.025,.017),lamp);}
+ if(id==9){c+=vec3f(.020,.033,.021)*smoothstep(.18,.34,luma(c));}
+ if(id==10){c+=vec3f(.012,.007,.003)*(1.-lamp);}
+ if(id==11){c+=mix(vec3f(-.007,-.006,-.004),vec3f(.011,.014,.011),lamp);}
+ if(id==13){c+=mix(vec3f(0.,.001,.003),vec3f(.021,.009,.005),lamp);}
+ if(id==3){
+  let leafLight=smoothstep(.18,.65,c.r);
+  c+=mix(vec3f(-.052,-.039,-.027),vec3f(.058,.011,.003),leafLight);
+ }
+ if(id==4){c*=1.+.13*(lamp-.48);}
+ if(id==7){c+=.187*(c-vec3f(.244,.19,.151));}
+ if(id==13){c+=.135*(c-vec3f(.40,.338,.27));}
+ if(id==14){c+=vec3f(.008,.001,.002);}
+ if(id==15){c+=vec3f(.067,.032,.021);}
+ if(id==16){c+=vec3f(.008,.012,.009);}
  return vec4f(c,min(in.position.w,1.));
 }
 struct Quad{
@@ -180,23 +202,29 @@ struct Hill{
  var light=dome(normalize(ray));
  // Recover the contrast of the valley as the visitor moves under the arch.
  let floor=smoothstep(.00026,.00144,q.depth);
- let filmic=(light-vec3f(.62,.596,.54))*(1.+.25*floor*(.1+haze))+vec3f(.62,.596,.54);
- return vec4f(max(filmic*(1.-.03*floor),vec3f(0.)),0.);
+ let filmic=(light-vec3f(.62,.596,.54))*(1.+.296*floor*(.116+haze))+vec3f(.62,.596,.54);
+ return vec4f(max(filmic*(1.-.032*floor),vec3f(0.)),0.);
 }
 @group(0) @binding(9) var preGrade:texture_2d<f32>;
 @group(0) @binding(10) var transform:texture_3d<f32>;
 fn luma(c:vec3f)->f32{return dot(c,vec3f(.299,.587,.114));}
 fn sampleScene(p:vec2f)->vec3f{return textureSampleLevel(preGrade,smoothSampler,p,0.).rgb;}
+override multisampled:bool=false;
 fn edge(uv:vec2f, center:vec3f)->vec3f{
  // Directional reconstruction at silhouette edges leaves the plaster relief intact.
  let pixel=1./cam.display.zw;
- let d=pixel*.75;
+ let d=pixel*select(.75,.71,multisampled);
  let a=sampleScene(uv-d);
  let b=sampleScene(uv+vec2f(d.x,-d.y));
  let c=sampleScene(uv+vec2f(-d.x,d.y));
  let e=sampleScene(uv+d);
  let L=vec4f(luma(a),luma(b),luma(c),luma(e));
  let l=luma(center);
+ if(multisampled){
+  // Four coverage samples already resolve silhouettes. Retain small changes
+  // in relief and the glaze without a second edge reconstruction.
+  return mix(center,(a+b+c+e)*.25,.197);
+ }
  let low=min(min(min(L.x,L.y),min(L.z,L.w)),l);
  let high=max(max(max(L.x,L.y),max(L.z,L.w)),l);
  if(high-low<max(.042,high*.10)){return center;}
@@ -218,12 +246,17 @@ fn shutter(uv:vec2f, center:vec3f, inverseDepth:f32)->vec3f{
  let shift=(turn-pos*forward-cam.lens.zw*inverseDepth)/scale;
  let span=length(shift*cam.display.zw);
  if(span<.7){return center;}
- let v=shift*min(1.,18./span);
+ let v=shift*min(1.,18./span)*(1.-.16*smoothstep(5.,13.,span));
+ if(span<5.5){
+  let short=.25*(sampleScene(uv-.375*v)+sampleScene(uv+.375*v)+
+                 sampleScene(uv-.125*v)+sampleScene(uv+.125*v));
+  return mix(center,short,.827*smoothstep(.7,2.75,span));
+ }
  let samples=(sampleScene(uv-.438*v)+sampleScene(uv+.438*v)+
               sampleScene(uv-.313*v)+sampleScene(uv+.313*v)+
               sampleScene(uv-.188*v)+sampleScene(uv+.188*v)+
               sampleScene(uv-.0625*v)+sampleScene(uv+.0625*v))*.125;
- return mix(center,samples,smoothstep(.7,2.75,span));
+ return mix(center,samples,mix(.827,.984,smoothstep(5.5,13.,span)));
 }
 @fragment fn printFS(q:Quad)->@location(0) vec4f{
  let original=textureSampleLevel(preGrade,smoothSampler,q.uv,0.);
@@ -254,6 +287,10 @@ fn shutter(uv:vec2f, center:vec3f, inverseDepth:f32)->vec3f{
  let adjustment=t[0]+l*t[1]+(l*l-.16)*t[2]+warm*t[3]+blue*t[4]+x*t[5]+y*t[6]+(x*x-.333)*t[7]+(y*y-.333)*t[8]+(x*y)*t[9]+(x*l)*t[10]+(y*l)*t[11]+(x*x*l)*t[12]+(y*y*l)*t[13];
  let shade=clamp(adjustment.rgb,vec3f(-.07843),vec3f(.0902));
  let bloom=veil*vec3f(.055,.068,.072);
- let color=mix(scene,look+shade+bloom,cam.display.x);
+ // A mild toe keeps the shaded gallery separate from the lighter stucco.
+ let stock=look+shade+bloom;
+ let value=luma(stock);
+ let contrast=.027*(value-.308)*smoothstep(.016,.106,value)*(1.-smoothstep(.50,.81,value));
+ let color=mix(scene,stock+vec3f(contrast),cam.display.x);
  return vec4f(color,1.);
 }

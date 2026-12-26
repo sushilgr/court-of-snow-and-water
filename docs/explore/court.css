@@ -94,6 +94,7 @@ h1 em{font-weight:400;letter-spacing:-.048em}
 .quiet #free button,.idle #free button{pointer-events:none}
 .quiet #steer,.quiet #notify,.quiet #speed{visibility:hidden}
 #speed:empty{display:none}
+[data-scope][data-mode=tour] #view,
 [data-mode=compare] #view{width:min(100vw,233.333333dvh);height:min(42.857143vw,100dvh);margin:auto}
 [data-mode=compare] .chrome,[data-mode=compare] #shade{display:none}
 #split{--cut:50%}

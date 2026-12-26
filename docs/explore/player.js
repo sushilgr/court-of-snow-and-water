@@ -1,4 +1,4 @@
-import {create} from './renderer.js';
+import {create} from './renderer.js?v=2';
 import * as audio from './listening.js';
 
 const $=id=>document.getElementById(id);
@@ -21,6 +21,14 @@ let lastResize=0, slack=0, touched=matchMedia('(pointer:coarse)').matches;
 const reduce= $('reduce'), quality=$('quality');
 reduce.checked=matchMedia('(prefers-reduced-motion: reduce)').matches;
 if(query.has('light'))quality.value='light';
+const scope=$('scope');
+scope.checked=query.has('scope');
+function framing(){
+ body.toggleAttribute('data-scope',scope.checked);
+ sizeDirty=redraw=true;
+}
+scope.onchange=framing;
+framing();
 $('rate').checked=trace;
 $('speed').hidden=!trace;
 $('full').hidden=!document.fullscreenEnabled;
@@ -52,7 +60,7 @@ function clean(value){
 function instructions(){
  body.toggleAttribute('data-touch',touched);
  $('steer').hidden=mode!=='free'||!touched;
- $('howto').textContent=touched?'Drag to look around. Move with the circle at the lower left. Tap the scene to show controls.':'Drag to look around. Walk with WASD or the arrow keys. Hold Shift to move faster. Space pauses the route. Press H to hide controls, M for sound or C to compare the grade.';
+ $('howto').textContent=touched?'Drag to look around. Move with the circle at the lower left. Tap the scene to show controls.':'Drag to look around. Walk with WASD or the arrow keys. Hold Shift to move faster. Space pauses the route. V switches the guided walk to the film frame. Press H to hide controls, M for sound or C to compare the grade.';
 }
 function stopMotion(){
  down.clear();gesture=moving=null;lookX=lookY=stickX=stickY=0;
@@ -74,7 +82,7 @@ function switchTo(next){
  if(mode!=='free')stopMotion();
  dragging=false;
  clean(false);instructions();redraw=true;
- if(changedSize)sizeDirty=true;
+ if(changedSize||scope.checked)sizeDirty=true;
  resetTiming();
  if(mode==='compare')$('done').focus({preventScroll:true});
  else if(mode!=='cover')canvas.focus({preventScroll:true});
@@ -307,6 +315,10 @@ window.addEventListener('keydown',e=>{
  else if(e.code==='KeyC')compare();
  else if(e.code==='KeyF')fullscreen();
  else if(e.code==='KeyE')mode==='free'?tour(frame):explore();
+ else if(e.code==='KeyV'){
+  scope.checked=!scope.checked;framing();
+  notify(scope.checked?'Guided walk  ·  Film frame 21∶9':'Guided walk  ·  Fill window',1650);
+ }
  else if(e.code==='KeyH'&&mode!=='cover')clean(!quiet);
  else if(e.key==='?'||e.code==='Slash')settings();
  else if(/^[1-6]$/.test(e.key))explore(Number(e.key)-1);
@@ -336,6 +348,10 @@ function adjustSize(t){
  const h=Math.max(2,Math.round(b.height*ratio/2)*2);
  const w=Math.max(2,Math.round(h*aspect/2)*2);
  if(mode==='compare')live.resize(1344,576);
+ else if(scope.checked&&mode==='tour'){
+  const block=Math.max(1,Math.round(w/14));
+  live.resize(block*14,block*6);
+ }
  else live.resize(w,h);
  sizeDirty=false;redraw=true;lastResize=t;
  if($('rate').checked)$('speed').value=canvas.width+' × '+canvas.height;
@@ -391,7 +407,7 @@ function tick(t){
   else if(mode==='cover'&&active)clock+=dt*.75;
   const wide=canvas.width/canvas.height;
   const zoom=wide<1.1?1+clamp((1.1-wide)*.95,0,.63):1;
-  const shutter=$('blur').checked&&!reduce.checked?.5:0;
+  const shutter=$('blur').checked&&!reduce.checked?.42:0;
   if(mode==='compare')live.draw(stills[matching]/24,1,1,1,shutter);
   else live.draw(clock,Number($('color').value),reduce.checked?0:1,zoom,mode==='tour'?shutter:0);
   audio.update(live.camera);
@@ -416,7 +432,7 @@ function fault(error){
 }
 let percent=-1;
 function progress(n){
- const next=Math.min(99,Math.floor(n/(compact?188800:308200)));
+ const next=Math.min(99,Math.floor(n/(compact?203400:393600)));
  if(next===percent)return;
  percent=next;
  $('track').firstElementChild.style.transform='scaleX('+(next/100)+')';
@@ -434,7 +450,7 @@ async function enter(){
  }
  if(!live){
   compact=true;pixels=autoPixels=860000;
-  const {createGL}=await import('./compat.js');
+  const {createGL}=await import('./compat.js?v=2');
   live=await createGL(canvas,options);
  }
  $('engine').textContent=live.backend;

@@ -21,7 +21,7 @@ struct Leaf{
  let world=root.xyz+(across.xyz*x+along.xyz*(y-.452)+n*curl)*root.w;
  let delta=world-cam.eye.xyz;
  let z=dot(delta,cam.heading.xyz);
- let clip=vec4f(dot(delta,cam.right.xyz)/cam.right.w,-dot(delta,cam.down.xyz)/cam.down.w,z*1.001-.043,z);
+ let clip=vec4f(dot(delta,cam.right.xyz)/cam.right.w,-dot(delta,cam.down.xyz)/cam.down.w,z*1.000112-.043,z);
  let u=st.x+f32(i32(across.w)%2);let v=st.y+floor(across.w*.5);
  let ndl=abs(dot(n,vec3f(-.615,.451,-.647)));
  let sheen=.49+.54*ndl+.22*max(0.,dot(n,normalize(-delta)));

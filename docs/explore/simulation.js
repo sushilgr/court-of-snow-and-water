@@ -36,7 +36,7 @@ async function extended(url,wasm){
  if(typeof Worker!=='undefined'){
   let worker;
   try{
-   worker=new Worker(new URL('streams.js',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('streams.js?v=2',import.meta.url),{type:'module'});
    return await new Promise((resolve,reject)=>{
     worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data);
     worker.onerror=reject;
@@ -49,6 +49,7 @@ async function extended(url,wasm){
  return decodeFlow(await uncompress(await fetchBytes(url)),wasm);
 }
 export async function waterData(get,wasm,compact,upload){
+ // The Velvet FLIP cache uses the same packed layout at both resolutions.
  const name=compact?'assets/stream':'assets/spring';
  const frames=[],seq=new Int32Array(4);
  function ingest(batch){
@@ -59,11 +60,11 @@ export async function waterData(get,wasm,compact,upload){
    frames[first+i]={...buffers,index:table[k+2],count:table[k+3],base:table[k],beads:table[k]+table[k+1],total:table[k+4]};
   }
  }
- ingest(decodeFlow(await uncompress(await get(name+'.gz')),wasm));
- let draws=0,visible=true,more;
+ ingest(decodeFlow(await uncompress(await get(name+'.gz?v=2')),wasm));
+ let draws=0,visible=true,more,mask=0;
  function prefetch(){
   if(!more)more=navigator.connection?.saveData?Promise.resolve(false):
-    extended(name+'-long.gz',wasm).then(data=>{ingest(data);return true}).catch(()=>false);
+    extended(name+'-long.gz?v=2',wasm).then(data=>{ingest(data);return true}).catch(()=>false);
   return more;
  }
  function update(camera){
@@ -77,11 +78,14 @@ export async function waterData(get,wasm,compact,upload){
   draws=start?4:2;
   const b=Math.min(1,phase/8);
   camera[20]=phase-prev;camera[21]=start?1-b*b*(3-2*b):0;
+  const f=camera[20],tail=camera[21];
+  const taps=(f<.9995?1:0)|(f>.0005?2:0);
+  mask=(tail<.9995?taps:0)|(tail>.0005?taps<<2:0);
   camera[22]=phase*.5;camera[23]=count*.5;
   visible=(-camera[0]*camera[12]+(1.95-camera[1])*camera[13]+(4.8-camera[2])*camera[14])>-2.6;
  }
  return {update,prefetch,span:()=>frames.length,get more(){return prefetch()},
-   get count(){return visible?draws:0}, at:i=>frames[seq[i]]};
+   get count(){return visible?draws:0}, at:i=>(mask&(1<<i))?frames[seq[i]]:null};
 }
 
 export function autumn(data){

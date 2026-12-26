@@ -1,9 +1,9 @@
 // Compatibility renderer for devices without an available WebGPU adapter.
 // Uses the compact mesh, texture set and the same time-sampled simulations.
 import {fetchBytes,uncompress} from './assets.js';
-import {simulation,unpack} from './renderer.js';
-import {images,bitmap,autumn,waterData} from './simulation.js';
-import * as src from './compat.glsl.js';
+import {simulation,unpack} from './renderer.js?v=2';
+import {images,bitmap,autumn,waterData} from './simulation.js?v=2';
+import * as src from './compat.glsl.js?v=2';
 
 export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
  const g=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true});
@@ -39,7 +39,7 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
  };
  program(room,{lighting:0,tiles:1});
  program(sky,{north:2,east:3,south:4,west:5,overhead:6,below:7});
- program(leaf,{acer:8});program(pond,{impact:9});program(finish,{plate:10,lut:11});
+ program(leaf,{acer:8});program(sheet,{reflectedLight:12});program(pond,{impact:9});program(finish,{plate:10,lut:11});
  const waterIndex=g.getUniformLocation(sheet,'passIndex');
  const dropIndex=g.getUniformLocation(spray,'passIndex');
  function buffer(bytes,kind=array,storage=g.STATIC_DRAW){
@@ -91,7 +91,17 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
   const image=await bitmap(data);texture(slot,tex);
   g.texImage2D(tex,0,g.RGBA8,g.RGBA,g.UNSIGNED_BYTE,image);image.close();
  }
- const textures=Promise.all([
+ const capture=get('assets/alcove.gz').then(uncompress).then(b=>{
+  texture(12,tiles,false,true);
+  g.texParameteri(tiles,g.TEXTURE_WRAP_S,g.REPEAT);
+  g.texStorage3D(tiles,6,g.RGBA8,512,256,2);
+  let start=0;
+  for(let level=0;level<6;level++){
+   const w=512>>level,h=256>>level,end=start+w*h*8;
+   g.texSubImage3D(tiles,level,0,0,0,w,h,2,g.RGBA,g.UNSIGNED_BYTE,b.subarray(start,end));start=end;
+  }
+ });
+ const textures=Promise.all([capture,
   charts('arcade',0,7,1536,5),charts('kiln',1,9,512,8),
   get('assets/sierras.bin').then(b=>images(b,6)).then(rows=>Promise.all(rows.map((b,i)=>picture(b,2+i)))),
   get('assets/leaf.webp').then(b=>picture(b,8))
@@ -101,7 +111,7 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
  const world=get('assets/court-lite.gz').then(async data=>unpack(data,await wasm,(b,k)=>buffer(b,k==='index'?index:array)));
  const [module,route,mesh,range,grade,wind,water,meter]=await Promise.all([
   wasm,get('assets/path.bin'),world,get('assets/relief.bin'),get('assets/sun.lut'),
-  get('assets/maple.gz').then(uncompress).then(autumn),waterReady,get('assets/response.bin'),textures
+  get('assets/maple.gz').then(uncompress).then(autumn),waterReady,get('assets/response.bin?v=2'),textures
  ]);
  const {bin,uniforms:camera,visible,cull}=simulation(module,route,mesh.patches,meter);
  texture(11,volume);
@@ -149,7 +159,7 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
   g.depthMask(false);g.useProgram(sheet);
   g.bindVertexArray(streams);
   for(let k=0;k<water.count;k++){
-   const f=water.at(k);
+   const f=water.at(k);if(!f)continue;
    g.uniform1i(waterIndex,k);
    g.bindBuffer(array,f.vb);g.bindBuffer(index,f.ib);
    vertex(0,4,g.SHORT,12,f.base*12,true);vertex(1,4,g.UNSIGNED_BYTE,12,f.base*12+8);
@@ -157,7 +167,7 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
   }
   g.useProgram(spray);
   for(let k=0;k<water.count;k++){
-   const f=water.at(k);
+   const f=water.at(k);if(!f)continue;
    g.uniform1i(dropIndex,k);
    g.bindBuffer(array,f.vb);
    vertex(0,4,g.SHORT,12,f.beads*12,true,1);vertex(1,4,g.UNSIGNED_BYTE,12,f.beads*12+8,false,1);

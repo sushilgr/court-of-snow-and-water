@@ -1,5 +1,5 @@
 import {fetchBytes,uncompress} from './assets.js';
-import {decodeFlow} from './simulation.js';
+import {decodeFlow} from './simulation.js?v=2';
 self.onmessage=async({data:{url,wasm}})=>{
  try{
   const binary=await uncompress(await fetchBytes(url));
