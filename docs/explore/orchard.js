@@ -1,6 +1,6 @@
 // Gallery views change the apparent position of nearby branches against
 // the distant peaks. Keep the front orchard in 3D on the desktop path.
-import {dataBuffer,moduleCheck,group,unpack} from './renderer.js?v=3';
+import {dataBuffer,moduleCheck,group,unpack} from './renderer.js?v=4';
 import {uncompress} from './assets.js';
 export async function openGrove(device,frame,sampler,get,wasm,samples){
  const gpu=GPUBufferUsage;

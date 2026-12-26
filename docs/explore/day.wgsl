@@ -210,7 +210,17 @@ struct Hill{
 @group(0) @binding(9) var preGrade:texture_2d<f32>;
 @group(0) @binding(10) var transform:texture_3d<f32>;
 fn luma(c:vec3f)->f32{return dot(c,vec3f(.299,.587,.114));}
-fn sampleScene(p:vec2f)->vec3f{return textureSampleLevel(preGrade,smoothSampler,p,0.).rgb;}
+@group(0) @binding(14) var liquid:texture_2d<f32>;
+// The two advected frames contribute to optical depth in the same time interval.
+// Composite once, independent of the order in which their triangles were packed.
+fn overWater(p:vec2f,base:vec3f)->vec3f{
+ if(cam.response[1].w<.5){return base;}
+ let volume=textureSampleLevel(liquid,smoothSampler,p,0.);
+ let tau=volume.a;
+ let opacity=1.-exp(-tau);
+ return mix(base,volume.rgb/max(.00008,tau),opacity);
+}
+fn sampleScene(p:vec2f)->vec3f{return overWater(p,textureSampleLevel(preGrade,smoothSampler,p,0.).rgb);}
 override multisampled:bool=false;
 fn edge(uv:vec2f, center:vec3f)->vec3f{
  // Directional reconstruction at silhouette edges leaves the plaster relief intact.
@@ -279,7 +289,7 @@ fn grain(p:vec2f,level:f32)->vec3f{
  let original=textureSampleLevel(preGrade,smoothSampler,q.uv,0.);
  let z=36.*(1.-original.a)*(1.-original.a);
  let far=original.a<.013;
- let center=edge(q.uv,original.rgb);
+ var center=edge(q.uv,overWater(q.uv,original.rgb));
  var scene=shutter(q.uv,center,select(1./max(1.,z),0.,far));
  // As the camera pans, a coverage sample can straddle two receivers.
  // Taper local relighting where the shutter crosses a silhouette.

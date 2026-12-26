@@ -1,4 +1,4 @@
-import {create} from './renderer.js?v=3';
+import {create} from './renderer.js?v=4';
 import * as audio from './listening.js';
 
 const $=id=>document.getElementById(id);
@@ -410,7 +410,7 @@ function tick(t){
   const shutter=$('blur').checked&&!reduce.checked?.42:0;
   const grain=$('grain').checked;
   if(mode==='compare')live.draw(stills[matching]/24,1,1,1,shutter,grain);
-  else live.draw(clock,Number($('color').value),reduce.checked?0:1,zoom,mode==='tour'?shutter:0,grain);
+  else live.draw(clock,Number($('color').value),reduce.checked?0:1,zoom,mode==='tour'?shutter:0,grain,mode==='tour'?shutter:shutter*.605);
   audio.update(live.camera);
   monitor(t,gap,active);
   redraw=false;
@@ -451,7 +451,7 @@ async function enter(){
  }
  if(!live){
   compact=true;pixels=autoPixels=860000;
-  const {createGL}=await import('./compat.js?v=3');
+  const {createGL}=await import('./compat.js?v=4');
   live=await createGL(canvas,options);
  }
  $('engine').textContent=live.backend;
@@ -461,14 +461,23 @@ async function enter(){
  live.draw(clock,1,reduce.checked?0:1);
  await live.settled();
  if(failed)return;
- live.water.more.then(()=>{redraw=true});
+ live.water.more.then(()=>{redraw=true;setTimeout(()=>{redraw=true},335)});
+ if(live.water.detail)live.water.detail().then(ok=>{
+  // An inspection may already be paused when the last ripples arrive.
+  if(ok)setTimeout(()=>{redraw=true},365);
+ });
  if(trace)window.courtBench={live,diagnostics,get state(){return{mode,frame,playing,clock,matching,compact,ready}}};
  ready=true;body.classList.add('ready');
  $('progress').hidden=true;$('start').hidden=false;
  for(const id of buttons)$(id).disabled=false;
  if(query.has('compare'))compare(stills.indexOf(Number(query.get('compare'))));
- else if(query.has('tour'))tour();
- else if(query.has('walk'))explore();
+ else if(query.has('tour'))tour(query.get('tour')==='fountain'?155:0);
+ else if(query.has('walk')){
+  if(query.get('walk')==='fountain'){
+   frame=211;clock=frame/24;live.bin.pose(frame);
+  }
+  explore();
+ }
  requestAnimationFrame(tick);
 }
 enter().catch(fault);

@@ -1,9 +1,9 @@
-import {openGrove} from './orchard.js?v=3';
-import {fall} from './wind.js?v=3';
-import {spring} from './water.js?v=3';
+import {openGrove} from './orchard.js?v=4';
+import {fall} from './wind.js?v=4';
+import {spring} from './water.js?v=4';
 // WebGPU renderer. The player runs entirely from this directory.
 import {fetchBytes,uncompress} from './assets.js';
-import {images,bitmap} from './simulation.js?v=2';
+import {images,bitmap} from './simulation.js?v=4';
 const U=globalThis.GPUTextureUsage, B=globalThis.GPUBufferUsage;
 export async function moduleCheck(mod,label){
  const report=await mod.getCompilationInfo();
@@ -135,7 +135,7 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
    mip(tiles,9,8);
  })();
  const shaderPromise=(async()=>{
-  const code=new TextDecoder().decode(await get('day.wgsl?v=3'));
+  const code=new TextDecoder().decode(await get('day.wgsl?v=4'));
   const module=device.createShaderModule({label:'Aire',code});await moduleCheck(module,'Daylight');
   function pipeline(label,vs,fs,buffers=[],depth=true){
    return device.createRenderPipelineAsync({label,layout:'auto',vertex:{module,entryPoint:vs,buffers},
@@ -187,14 +187,14 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
   const source=plate.createView();
   sceneTarget=samples>1?aa.createView():source;
   resolveTarget=samples>1?source:undefined;
-  screen=group(device,output,[[0,frame],[1,sampler],[9,source],[10,lut.createView()],[13,lightGrid.createView()]]);
+  screen=group(device,output,[[0,frame],[1,sampler],[9,source],[10,lut.createView()],[13,lightGrid.createView()],[14,water.resize(w,h,source)]]);
  }
- const query=stamp?device.createQuerySet({type:'timestamp',count:4}):null;
- const timing=stamp?device.createBuffer({size:32,usage:B.QUERY_RESOLVE|B.COPY_SRC}):null;
- const reader=stamp?device.createBuffer({size:32,usage:B.COPY_DST|B.MAP_READ}):null;
+ const query=stamp?device.createQuerySet({type:'timestamp',count:6}):null;
+ const timing=stamp?device.createBuffer({size:48,usage:B.QUERY_RESOLVE|B.COPY_SRC}):null;
+ const reader=stamp?device.createBuffer({size:48,usage:B.COPY_DST|B.MAP_READ}):null;
  let busy=false,drawNo=0;
  const info={gpu:adapter.info?.architecture||'',vertices:mesh.vertices+(grove?.mesh.vertices||0),triangles:(mesh.indices+(grove?.mesh.indices||0))/3,transfer:total,width:0,height:0,visible:0,batches:0,times:[]};
- function draw(time,grade=1,motion=1,zoom=1,shutter=0,grain=true){
+ function draw(time,grade=1,motion=1,zoom=1,shutter=0,grain=true,flowTime=shutter){
   const gate=Math.max(16/9,w/h);
   const tx=(18/19.5)*(w/h)/gate*zoom,ty=tx*h/w;
   bin.view(time,tx,ty,grade,motion,w,h);
@@ -202,11 +202,12 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
   const n=cull(tx,ty);
   // The first spare response channel holds the grain switch.
   camera[35]=grain?1:0;
-  air.update(camera);water.update(camera);device.queue.writeBuffer(uniforms,0,camera);
+  air.update(camera);camera[43]=flowTime;water.update(camera);camera[39]=water.count;device.queue.writeBuffer(uniforms,0,camera);
   const enc=device.createCommandEncoder();
   const trial=query&&!(drawNo++%6)&&!busy;
+  const timedWater=trial&&water.count>0;
   const ts=k=>trial?{querySet:query,beginningOfPassWriteIndex:k,endOfPassWriteIndex:k+1}:undefined;
-  const pass=enc.beginRenderPass({label:'Visit',timestampWrites:ts(0),colorAttachments:[{view:sceneTarget,resolveTarget,loadOp:'clear',clearValue:{r:.23,g:.19,b:.15,a:1},storeOp:samples>1?'discard':'store'}],depthStencilAttachment:{view:ds,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:'discard'}});
+  const pass=enc.beginRenderPass({label:'Visit',timestampWrites:ts(0),colorAttachments:[{view:sceneTarget,resolveTarget,loadOp:'clear',clearValue:{r:.23,g:.19,b:.15,a:1},storeOp:samples>1?'discard':'store'}],depthStencilAttachment:{view:ds,depthClearValue:1,depthLoadOp:'clear',depthStoreOp:water.count?'store':'discard'}});
   pass.setPipeline(pip);pass.setBindGroup(0,faces);pass.setVertexBuffer(0,mesh.vb);pass.setIndexBuffer(mesh.ib,'uint32');
   let count=0;
   for(let i=0;i<n;i++){
@@ -215,22 +216,23 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
   air.draw(pass);pass.setPipeline(sky);pass.setBindGroup(0,skybox);pass.setVertexBuffer(0,depthMap);pass.setIndexBuffer(gridBuffer,'uint32');pass.drawIndexed(gridIndex.length);
   const trees=grove?cullGrove(tx,ty):0;
   if(trees)count+=grove.draw(pass,trees,visible);
-  water.draw(pass,shutter);
+  water.pools(pass);
   pass.end();
+  water.draw(enc,ds,camera[51],ts(4));
   info.batches=n+trees;info.visible=count/3;info.width=w;info.height=h;
   const finish=enc.beginRenderPass({label:'Screen',timestampWrites:ts(2),colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});
   finish.setPipeline(output);finish.setBindGroup(0,screen);finish.draw(3);finish.end();
-  if(trial){enc.resolveQuerySet(query,0,4,timing,0);enc.copyBufferToBuffer(timing,0,reader,0,32);}
+  if(trial){enc.resolveQuerySet(query,0,6,timing,0);enc.copyBufferToBuffer(timing,0,reader,0,48);}
   device.queue.submit([enc.finish()]);
   if(trial){
    busy=true;reader.mapAsync(GPUMapMode.READ).then(()=>{
     const a=new BigInt64Array(reader.getMappedRange());
-    info.times.push([Number(a[1]-a[0])/1e6,Number(a[3]-a[2])/1e6]);reader.unmap();
+    info.times.push([Number(a[1]-a[0]+(timedWater?a[5]-a[4]:0n))/1e6,Number(a[3]-a[2])/1e6]);reader.unmap();
     if(info.times.length>480)info.times.shift();
    }).finally(()=>{busy=false});
   }
  }
  const err=await device.popErrorScope();if(err)throw Error(err.message);
- water.prefetch();
+ water.detail();
  return {bin,resize,draw,camera,info,device,water,backend:'WebGPU',settled:()=>device.queue.onSubmittedWorkDone()};
 }

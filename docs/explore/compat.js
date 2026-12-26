@@ -1,8 +1,8 @@
 // Compatibility renderer for devices without an available WebGPU adapter.
 // Uses the compact mesh, texture set and the same time-sampled simulations.
 import {fetchBytes,uncompress} from './assets.js';
-import {simulation,unpack} from './renderer.js?v=3';
-import {images,bitmap,autumn,waterData} from './simulation.js?v=2';
+import {simulation,unpack} from './renderer.js?v=4';
+import {images,bitmap,autumn,waterData} from './simulation.js?v=4';
 import * as src from './compat.glsl.js?v=3';
 
 export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){

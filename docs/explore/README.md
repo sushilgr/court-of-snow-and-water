@@ -1,6 +1,6 @@
 # Walk the court
 
-[Enter the courtyard](https://sushilgr.github.io/court-of-snow-and-water/explore/) · [Follow the camera](https://sushilgr.github.io/court-of-snow-and-water/explore/?tour&scope) · [Compare the fountain](https://sushilgr.github.io/court-of-snow-and-water/explore/?compare=168)
+[Enter the courtyard](https://sushilgr.github.io/court-of-snow-and-water/explore/) · [Follow the camera](https://sushilgr.github.io/court-of-snow-and-water/explore/?tour&scope) · [At the fountain](https://sushilgr.github.io/court-of-snow-and-water/explore/?walk=fountain) · [Compare the fountain](https://sushilgr.github.io/court-of-snow-and-water/explore/?compare=168)
 
 Follow the route, or step away at any point and walk up to the fountain, out onto the balcony or through the galleries. The six viewpoints in the menu double as color references. Drag the vertical seam to compare the graded Resolve still on the left with the live render on the right.
 
@@ -24,9 +24,17 @@ The browser edition uses the courtyard's Houdini USD geometry, the Unreal lighti
 
 On desktop, 2.88 million courtyard triangles are joined by 471,021 triangles of free-standing trees and palms. The clean background was rendered with those plants hidden. A further 59 Unreal views supply lighting for the branches. The original twig atlas, changes of season and wind weights give the nearer trees their silhouette against the mountains. The compact version uses 1.82 million triangles and includes the trees in the distant landscape.
 
-WebAssembly decodes the mesh and changing water topology, evaluates camera motion, handles collisions, rejects out-of-view geometry and blends the color correction. The fountain uses the *Velvet* FLIP cache from the final Unreal level. Its desktop surface has 42,500 triangles per source frame, with separate spray, mist and ripples. The shader samples the arcade at two heights and blends reflections as the water falls. With guided camera blur enabled, the desktop WebGPU renderer advects each bracketing mesh to three moments during the shutter interval. The free camera, compact edition and WebGL renderer use one sample per bracketing mesh.
+WebAssembly decodes each mesh and its changing topology, evaluates the camera, handles collisions, rejects out-of-view geometry and blends the color correction.
 
-The scene and a short water loop load first, approximately 40 MB on desktop or 21 MB on compact devices. A worker loads the rest of the five-second loop, including eight frames for the overlap, in the background. Data Saver can keep the shorter loop. The sound button enables the original procedural water and garden ambience.
+### At the fountain
+
+[Stand by the basin](https://sushilgr.github.io/court-of-snow-and-water/explore/?walk=fountain) or [join the camera as it approaches](https://sushilgr.github.io/court-of-snow-and-water/explore/?tour=fountain). Turn **Motion blur** off for a short exposure. The sound button enables the original procedural water and garden ambience.
+
+The *Velvet* Houdini FLIP cache from the final Unreal level drives both views. Each desktop frame has 42,500 surface triangles plus separate spray and mist. A small adjustment along connected edges limits velocity outliers. The largest positional correction is 5.74 mm, half a particle spacing. The surface at frame 119 advances to the first overlap frame at 120 before the blend returns it to the start of the five-second cycle.
+
+The WebGPU pass refracts the opaque courtyard and samples reflections from two heights. Each surface contributes light and optical depth to a floating-point buffer. The final pass composites these samples once before the Resolve look. This keeps the transparency steady as the mesh topology changes. Motion blur samples velocity at three times across the shutter, rising to five near the rim on desktop. The WebGL 2 fallback uses one sample per bracketing frame.
+
+The courtyard and a short loop load first, approximately 40 MB on desktop or 21 MB on compact devices. A worker fetches the rest of the cycle and eight overlap frames. Desktop WebGPU then streams a further 12.7 MB of height and foam data. Each of the three basins has its own displaced surface and slope calculation at the original 24 Hz. Compact mode interpolates a smaller 12 Hz field. Data Saver keeps the short loop.
 
 The guided camera follows the 1,128 source poses at the saved timeline's 75% playback speed. This takes about 63 seconds. The original 47-second film remains in the [breakdown](../index.html). The render rate is independent of both timelines. Select **Guided walk in 21∶9** to see the same framing as the grade. Stepping into free navigation fills the window again.
 

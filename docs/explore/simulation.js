@@ -30,13 +30,14 @@ export function decodeFlow(data,wasm){
  const table=new Uint32Array(data.buffer,32,5*n);
  const surface=new Uint8Array(bin.memory.buffer,b,12*vc),index=new Uint8Array(bin.memory.buffer,c,6*fc);
  const impacts=data.subarray(data.length-98304*num);
+ condition(surface,index,table);
  return {n,first,layer,num,surface,index,table,impacts};
 }
 async function extended(url,wasm){
  if(typeof Worker!=='undefined'){
   let worker;
   try{
-   worker=new Worker(new URL('streams.js?v=2',import.meta.url),{type:'module'});
+   worker=new Worker(new URL('streams.js?v=4',import.meta.url),{type:'module'});
    return await new Promise((resolve,reject)=>{
     worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data);
     worker.onerror=reject;
@@ -51,10 +52,12 @@ async function extended(url,wasm){
 export async function waterData(get,wasm,compact,upload){
  // The Velvet FLIP cache uses the same packed layout at both resolutions.
  const name=compact?'assets/stream':'assets/spring';
- const frames=[],seq=new Int32Array(4);
+ const frames=[],seq=new Int32Array(8);
+ let showedPreview=false,arrival=-1e5;
  function ingest(batch){
   const {first,table,n}=batch;
   const buffers=upload(batch);
+  if(first&&showedPreview)arrival=performance.now();
   for(let i=0;i<n;i++){
    const k=5*i;
    frames[first+i]={...buffers,index:table[k+2],count:table[k+3],base:table[k],beads:table[k]+table[k+1],total:table[k+4]};
@@ -67,22 +70,47 @@ export async function waterData(get,wasm,compact,upload){
     extended(name+'-long.gz?v=2',wasm).then(data=>{ingest(data);return true}).catch(()=>false);
   return more;
  }
- function update(camera){
+ function bracket(t,count,overlap,slot){
+  const phase=(t%count+count)%count;
+  const prev=Math.floor(phase);
+  seq[slot]=prev;
+  // At the end of the clip, 119 must interpolate towards 120, not 0.
+  seq[slot+1]=prev+1;
+  const b=Math.min(1,phase/(overlap-1));
+  const tail=1-b*b*(3-2*b),f=phase-prev;
+  if(tail>0){seq[slot+2]=count+prev;seq[slot+3]=count+prev+1}
+  const taps=(f<.9995?1:0)|(f>.0005?2:0);
+  mask|=((tail<.9995?taps:0)|(tail>.0005?taps<<2:0))<<slot;
+  return [f,tail,phase*.5];
+ }
+ function update(camera,integrate=false){
   const t=camera[3]*24;
   const full=frames.length===128;
-  const count=full?120:24;
-  const phase=t%count,prev=Math.floor(phase);
-  seq[0]=prev;seq[1]=(prev+1)%count;
-  const start=full&&phase<8;
-  if(start){seq[2]=120+prev;seq[3]=Math.min(127,121+prev)}
-  draws=start?4:2;
-  const b=Math.min(1,phase/8);
-  camera[20]=phase-prev;camera[21]=start?1-b*b*(3-2*b):0;
-  const f=camera[20],tail=camera[21];
-  const taps=(f<.9995?1:0)|(f>.0005?2:0);
-  mask=(tail<.9995?taps:0)|(tail>.0005?taps<<2:0);
-  camera[22]=phase*.5;camera[23]=count*.5;
-  visible=(-camera[0]*camera[12]+(1.95-camera[1])*camera[13]+(4.8-camera[2])*camera[14])>-2.6;
+  const count=full?120:20;
+  mask=0;
+  const [f,tail,wave]=bracket(t,count,full?8:4,0);
+  draws=tail>0?4:2;
+  camera[20]=f;camera[21]=tail;camera[22]=wave;camera[23]=count*.5;
+  if(integrate){
+   // Keep the short loop visible during the streaming handoff, even
+   // when it arrives mid-shot. Both clocks remain tied to scene time.
+   if(!full)showedPreview=true;
+   const ramp=full?Math.min(1,(performance.now()-arrival)/315):1;
+   const fade=1-ramp*ramp*(3-2*ramp);
+   camera[55]=fade;
+   if(fade>0){
+    const [from,overlap,small]=bracket(t,20,4,4);
+    draws=overlap>0?8:6;
+    camera[59]=from;camera[63]=overlap;camera[67]=small;
+   }
+  }
+  // A conservative sphere around the entire jet, outer basin and spray.
+  // Skip the multi-sampled water target when the viewer looks away.
+  const x=-camera[0],y=1.50-camera[1],z=4.8-camera[2];
+  const eye=k=>x*camera[k]+y*camera[k+1]+z*camera[k+2];
+  const forward=eye(12),radius=2.33;
+  const inPlane=k=>Math.abs(eye(k))<=forward*camera[k+3]+radius*Math.hypot(1,camera[k+3]);
+  visible=forward>-radius&&inPlane(4)&&inPlane(8);
  }
  return {update,prefetch,span:()=>frames.length,get more(){return prefetch()},
    get count(){return visible?draws:0}, at:i=>(mask&(1<<i))?frames[seq[i]]:null};
@@ -116,4 +144,50 @@ export function autumn(data){
   return active;
  }
  return {values,ni,vertices:data.subarray(16,at),indices:data.subarray(at,at+ni*2),update};
+}
+
+// Relax velocity outliers using the one-ring on each FLIP mesh. No
+// correspondence is assumed across frames, and spray remains ballistic.
+export function condition(surface,index,table){
+ const vid=new Int16Array(surface.buffer,surface.byteOffset,surface.byteLength/2);
+ const tri=new Uint16Array(index.buffer,index.byteOffset,index.byteLength/2);
+ const stride=7,accum=new Float32Array(23552*stride);
+ for(let h=0;h<table.length;h+=5){
+  const start=table[h],size=table[h+1];
+  const b=table[h+2],end=b+table[h+3];
+  const a=start*6,c=start*12;
+  if(size>23552||end>tri.length||a+size*6>vid.length)throw Error('Surface bounds');
+  accum.fill(0,0,size*stride);
+  for(let i=b;i<end;i+=3){
+   for(let k=0;k<3;k++){
+    const u=tri[i+k],v=tri[i+(k+1)%3];
+    const m=u*stride,n=v*stride,l=a+u*6,r=a+v*6,j=c+u*12+8,f=c+v*12+8;
+    const x=vid[r]-vid[l],y=vid[r+1]-vid[l+1],z=vid[r+2]-vid[l+2];
+    const dx=surface[f]-surface[j],dy=surface[f+1]-surface[j+1],dz=surface[f+2]-surface[j+2];
+    const d=1/(9216+x*x+y*y+z*z);
+    accum[m]+=d;accum[n]+=d;
+    accum[m+1]+=d*x;accum[n+1]-=d*x;
+    accum[m+2]+=d*y;accum[n+2]-=d*y;
+    accum[m+3]+=d*z;accum[n+3]-=d*z;
+    accum[m+4]+=d*dx;accum[n+4]-=d*dx;
+    accum[m+5]+=d*dy;accum[n+5]-=d*dy;
+    accum[m+6]+=d*dz;accum[n+6]-=d*dz;
+   }
+  }
+  for(let i=0;i<size;i++){
+   const m=i*stride,l=a+i*6,j=c+i*12+8;
+   const w=accum[m];
+   if(!w)continue;
+   // Limit the positional step to half the original 11.5 mm separation.
+   const x=accum[m+1],y=accum[m+2],z=accum[m+3];
+   const k=Math.min(.47/w,23.5/Math.sqrt(x*x+y*y+z*z+1.e-15));
+   vid[l]+=Math.round(x*k);
+   vid[l+1]+=Math.round(y*k);
+   vid[l+2]+=Math.round(z*k);
+   for(let q=0;q<3;q++){
+    const change=Math.max(-4,Math.min(4,Math.round(.43*accum[m+4+q]/w)));
+    surface[j+q]+=change;
+   }
+  }
+ }
 }

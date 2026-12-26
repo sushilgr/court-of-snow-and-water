@@ -1,6 +1,6 @@
-import {group,dataBuffer,moduleCheck} from './renderer.js?v=3';
+import {group,dataBuffer,moduleCheck} from './renderer.js?v=4';
 import {uncompress} from './assets.js';
-import {autumn} from './simulation.js?v=2';
+import {autumn} from './simulation.js?v=4';
 // Recorded world-space positions and local axes from the original 40 s wind simulation.
 export async function fall(device,frame,sampler,samples,get){
  const [data,shader,albedo]=await Promise.all([get('assets/maple.gz').then(uncompress),get('leaves.wgsl?v=3'),get('assets/leaf.webp')]);
