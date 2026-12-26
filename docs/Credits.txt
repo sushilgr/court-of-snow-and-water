@@ -34,4 +34,8 @@ Terrain products    https://pnoa.ign.es/web/portal/pnoa-lidar/productos-a-descar
 Licence             https://creativecommons.org/licenses/by/4.0/
 The scenery is fictional. Tree placement, architecture and snow cover are artistic interpretations.
 The landscape incorporates four project-library Megascans surfaces in rendered views only. No original scan textures are included.
-The images with a Sierra label are development studies. The film frames marked Aire use the sequence display transform. The studio isolates and preview spheres are illustrations made from project meshes and texture maps.
+The Sierra views are development studies.
+
+Stills and colour
+The stills use the saved DaVinci Wide Gamut grade for Walk the Court. The film frames come from Resolve, with the opening and closing views taken before the fades. The lighting tests and studio plates were graded from scene-linear renders. For older development views that survive only as display images, the conversion back to scene light is approximate.
+The isolated assets and section models are studio views made with Houdini geometry, project textures and Cycles lighting. The plinths belong to the model display. The channel studies show maps as lit prints. Original maps switches to ungraded previews. The vector diagrams and source textures retain their original values. The movie masters are unchanged.
