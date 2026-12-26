@@ -24,15 +24,19 @@ The browser edition uses the courtyard's Houdini USD geometry, the Unreal lighti
 
 On desktop, 2.88 million courtyard triangles are joined by 471,021 triangles of free-standing trees and palms. The clean background was rendered with those plants hidden. A further 59 Unreal views supply lighting for the branches. The original twig atlas, changes of season and wind weights give the nearer trees their silhouette against the mountains. The compact version uses 1.82 million triangles and includes the trees in the distant landscape.
 
-WebAssembly decodes the mesh and changing water topology, evaluates camera motion, handles collisions, rejects out-of-view geometry and blends the color correction. The fountain uses the *Velvet* FLIP cache from the final Unreal level. Its desktop surface has 42,500 triangles per source frame, with separate spray, mist and ripples. The shader samples the arcade at two heights and blends reflections as the water falls.
+WebAssembly decodes the mesh and changing water topology, evaluates camera motion, handles collisions, rejects out-of-view geometry and blends the color correction. The fountain uses the *Velvet* FLIP cache from the final Unreal level. Its desktop surface has 42,500 triangles per source frame, with separate spray, mist and ripples. The shader samples the arcade at two heights and blends reflections as the water falls. With guided camera blur enabled, the desktop WebGPU renderer advects each bracketing mesh to three moments during the shutter interval. The free camera, compact edition and WebGL renderer use one sample per bracketing mesh.
 
-The scene and a short water loop load first, approximately 39 MB on desktop or 20 MB on compact devices. A worker loads the rest of the five-second loop, including eight frames for the overlap, in the background. Data Saver can keep the shorter loop. The sound button enables the original procedural water and garden ambience.
+The scene and a short water loop load first, approximately 40 MB on desktop or 21 MB on compact devices. A worker loads the rest of the five-second loop, including eight frames for the overlap, in the background. Data Saver can keep the shorter loop. The sound button enables the original procedural water and garden ambience.
 
 The guided camera follows the 1,128 source poses at the saved timeline's 75% playback speed. This takes about 63 seconds. The original 47-second film remains in the [breakdown](../index.html). The render rate is independent of both timelines. Select **Guided walk in 21∶9** to see the same framing as the grade. Stepping into free navigation fills the window again.
 
 ## Color and playback
 
-The reference is the saved DaVinci Wide Gamut / Intermediate timeline viewed through its Rec.709 Gamma 2.4 output. A 16³ lookup and smoothly blended exposure and color corrections fit the browser rendering to the display-referred frames. The shader parameters vary with position and direction. Comparison stills are only displayed in the split view. The settings panel can switch the live view to **Before grade** or show the current frame rate and internal resolution.
+The reference is the saved DaVinci Wide Gamut / Intermediate timeline viewed through its Rec.709 Gamma 2.4 output. A 16³ lookup and smoothly blended exposure and color corrections fit the browser rendering to the display-referred frames. Exposure and color vary smoothly with camera position and direction. Comparison stills are only displayed in the split view.
+
+Light on the carved plaster, tile, palm trunks and distant trees changes differently through the grade. To preserve those differences, 83 matching views supplied local color and contrast measurements for a 107 × 55 × 127 grid. The shader reconstructs the visible surface from camera depth and interpolates the correction in courtyard coordinates. At the horizon it looks up the correction by viewing direction. This keeps the light on a column as you walk past it. The compressed grid adds about 0.5 MB.
+
+The **Film grain** control reproduces the fine variation measured in the three color channels of the grade. It holds steady when paused or with reduced motion. Select **Before grade** to bypass the look. Enable **Frame rate** to check performance and internal resolution.
 
 Use **C** to check one of six saved compositions. The moving water, leaves, clouds and distant highlights can differ from the film. This is a display-referred approximation of the saved grade.
 

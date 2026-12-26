@@ -29,5 +29,5 @@ struct Leaf{
 }
 @fragment fn leafFS(a:Leaf)->@location(0)vec4f{
  let color=textureSampleLevel(pigments,leafFilter,a.uv,0.).rgb;
- return vec4f(max(color*a.glow,vec3f(.045,.019,.008)),min(a.pos.w,1.));
+ return vec4f(max(color*a.glow,vec3f(.045,.019,.008)),max(0.,1.-inverseSqrt(a.pos.w)/6.));
 }

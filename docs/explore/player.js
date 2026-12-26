@@ -1,4 +1,4 @@
-import {create} from './renderer.js?v=2';
+import {create} from './renderer.js?v=3';
 import * as audio from './listening.js';
 
 const $=id=>document.getElementById(id);
@@ -231,7 +231,7 @@ menu.onclick=e=>{
  if(e.target===menu&&e.clientX<menu.getBoundingClientRect().left)menu.close();
 };
 $('rate').onchange=()=>{$('speed').hidden=!$('rate').checked;redraw=true};
-$('color').onchange=$('blur').onchange=reduce.onchange=()=>{redraw=true};
+$('color').onchange=$('grain').onchange=$('blur').onchange=reduce.onchange=()=>{redraw=true};
 quality.onchange=()=>{sizeDirty=true;resetTiming()};
 window.addEventListener('resize',()=>{sizeDirty=true;wake()});
 window.addEventListener('blur',()=>{stopMotion();release()});
@@ -408,8 +408,9 @@ function tick(t){
   const wide=canvas.width/canvas.height;
   const zoom=wide<1.1?1+clamp((1.1-wide)*.95,0,.63):1;
   const shutter=$('blur').checked&&!reduce.checked?.42:0;
-  if(mode==='compare')live.draw(stills[matching]/24,1,1,1,shutter);
-  else live.draw(clock,Number($('color').value),reduce.checked?0:1,zoom,mode==='tour'?shutter:0);
+  const grain=$('grain').checked;
+  if(mode==='compare')live.draw(stills[matching]/24,1,1,1,shutter,grain);
+  else live.draw(clock,Number($('color').value),reduce.checked?0:1,zoom,mode==='tour'?shutter:0,grain);
   audio.update(live.camera);
   monitor(t,gap,active);
   redraw=false;
@@ -432,7 +433,7 @@ function fault(error){
 }
 let percent=-1;
 function progress(n){
- const next=Math.min(99,Math.floor(n/(compact?203400:393600)));
+ const next=Math.min(99,Math.floor(n/(compact?208600:398800)));
  if(next===percent)return;
  percent=next;
  $('track').firstElementChild.style.transform='scaleX('+(next/100)+')';
@@ -450,7 +451,7 @@ async function enter(){
  }
  if(!live){
   compact=true;pixels=autoPixels=860000;
-  const {createGL}=await import('./compat.js?v=2');
+  const {createGL}=await import('./compat.js?v=3');
   live=await createGL(canvas,options);
  }
  $('engine').textContent=live.backend;

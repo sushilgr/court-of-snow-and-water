@@ -141,7 +141,8 @@ struct Face {
  if(id==14){c+=vec3f(.008,.001,.002);}
  if(id==15){c+=vec3f(.067,.032,.021);}
  if(id==16){c+=vec3f(.008,.012,.009);}
- return vec4f(c,min(in.position.w,1.));
+ // Square-root distance trades some near precision for stability at the far arcade.
+ return vec4f(c,max(0.,1.-inverseSqrt(in.position.w)/6.));
 }
 struct Quad{
  @builtin(position) position:vec4f,
@@ -205,6 +206,7 @@ struct Hill{
  let filmic=(light-vec3f(.62,.596,.54))*(1.+.296*floor*(.116+haze))+vec3f(.62,.596,.54);
  return vec4f(max(filmic*(1.-.032*floor),vec3f(0.)),0.);
 }
+@group(0) @binding(13) var lightGrid:texture_3d<f32>;
 @group(0) @binding(9) var preGrade:texture_2d<f32>;
 @group(0) @binding(10) var transform:texture_3d<f32>;
 fn luma(c:vec3f)->f32{return dot(c,vec3f(.299,.587,.114));}
@@ -258,9 +260,30 @@ fn shutter(uv:vec2f, center:vec3f, inverseDepth:f32)->vec3f{
               sampleScene(uv-.0625*v)+sampleScene(uv+.0625*v))*.125;
  return mix(center,samples,mix(.827,.984,smoothstep(5.5,13.,span)));
 }
+// The grade has subtle grain with greater variation in the red and
+// green records. Hold it steady on a paused frame or with reduced motion.
+fn grain(p:vec2f,level:f32)->vec3f{
+ if(cam.response[0].w<.5||cam.display.x<.5){return vec3f(0.);}
+ let step=u32(floor(cam.eye.w*24.+.0001)*cam.display.y);
+ var n=u32(p.x)*1597334677u+u32(p.y)*3812015801u+step*2798796415u;
+ n=(n^(n>>16u))*2246822519u;
+ n=(n^(n>>13u))*3266489917u;
+ n=n^(n>>16u);
+ let v=(vec4f(vec4u(n,n>>8u,n>>16u,n>>24u)&vec4u(255u))-127.5)*.013532;
+ let c=v.x*vec3f(.824,.853,.676)+v.yzw*vec3f(.567,.522,.737);
+ let power=smoothstep(.022,.227,level)*(1.-.398*smoothstep(.555,.96,level));
+ let size=clamp(sqrt(cam.display.w/576.),.74,1.32);
+ return c*vec3f(1.65,1.99,1.105)*(power*size*0.94/255.);
+}
 @fragment fn printFS(q:Quad)->@location(0) vec4f{
  let original=textureSampleLevel(preGrade,smoothSampler,q.uv,0.);
- var scene=shutter(q.uv,edge(q.uv,original.rgb),original.a);
+ let z=36.*(1.-original.a)*(1.-original.a);
+ let far=original.a<.013;
+ let center=edge(q.uv,original.rgb);
+ var scene=shutter(q.uv,center,select(1./max(1.,z),0.,far));
+ // As the camera pans, a coverage sample can straddle two receivers.
+ // Taper local relighting where the shutter crosses a silhouette.
+ let agreement=1.-.87*smoothstep(.018,.202,abs(luma(center)-luma(scene)));
  let light=normalize(vec3f(-.953,.698,-1.));
  let sunDist=dot(light,cam.heading.xyz);
  var veil=0.;
@@ -291,6 +314,19 @@ fn shutter(uv:vec2f, center:vec3f, inverseDepth:f32)->vec3f{
  let stock=look+shade+bloom;
  let value=luma(stock);
  let contrast=.027*(value-.308)*smoothstep(.016,.106,value)*(1.-smoothstep(.50,.81,value));
- let color=mix(scene,stock+vec3f(contrast),cam.display.x);
+ // The inner cells store reflected light at fixed positions in the court.
+ // The outer shell stores directional light beyond the terrace. Alpha is
+ // a measured contrast change, so bright stone and foliage respond separately.
+ let xy=(q.uv*2.-1.)*vec2f(cam.right.w,cam.down.w);
+ let ray=cam.heading.xyz+cam.right.xyz*xy.x+cam.down.xyz*xy.y;
+ let r=abs(ray);
+ let exterior=ray/max(max(r.x,r.y),r.z);
+ let local=(cam.eye.xyz+ray*z-vec3f(0.,5.,9.5))/vec3f(16.,8.,19.);
+ let place=select(clamp(local,vec3f(-.864),vec3f(.864)),exterior,far);
+ let cell=(place*vec3f(53.,27.,63.)+vec3f(53.5,27.5,63.5))/vec3f(107.,55.,127.);
+ let grid=(textureSampleLevel(lightGrid,smoothSampler,cell,0.)-128./255.)*.25;
+ let gain=clamp(((value+contrast)*255.-94.)/66.,-1.,1.5);
+ let room=clamp(1.065*(grid.rgb+grid.w*gain),vec3f(-17./255.),vec3f(17./255.));
+ let color=mix(scene,stock+vec3f(contrast)+room*agreement+grain(q.uv*cam.display.zw,value),cam.display.x);
  return vec4f(color,1.);
 }

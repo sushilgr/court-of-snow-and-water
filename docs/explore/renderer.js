@@ -1,6 +1,6 @@
-import {openGrove} from './orchard.js?v=2';
-import {fall} from './wind.js?v=2';
-import {spring} from './water.js?v=2';
+import {openGrove} from './orchard.js?v=3';
+import {fall} from './wind.js?v=3';
+import {spring} from './water.js?v=3';
 // WebGPU renderer. The player runs entirely from this directory.
 import {fetchBytes,uncompress} from './assets.js';
 import {images,bitmap} from './simulation.js?v=2';
@@ -106,6 +106,8 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
  const uniforms=device.createBuffer({size:352,usage:B.UNIFORM|B.COPY_DST});
  const frame={buffer:uniforms};
  const lut=device.createTexture({label:'Resolve display transform',dimension:'3d',size:[16,16,16],format,usage:U.TEXTURE_BINDING|U.COPY_DST});
+ const gridSize=[107,55,127];
+ const lightGrid=device.createTexture({label:'Court reflected light',dimension:'3d',size:gridSize,format,usage:U.TEXTURE_BINDING|U.COPY_DST});
  const pages=7;
  const field=device.createTexture({label:'Light charts',size:[width,width,pages],format,usage:texUsage,mipLevelCount:levels});
  const lighting=compact?get('assets/arcade.bin').then(data=>images(data,7)):null;
@@ -133,7 +135,7 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
    mip(tiles,9,8);
  })();
  const shaderPromise=(async()=>{
-  const code=new TextDecoder().decode(await get('day.wgsl?v=2'));
+  const code=new TextDecoder().decode(await get('day.wgsl?v=3'));
   const module=device.createShaderModule({label:'Aire',code});await moduleCheck(module,'Daylight');
   function pipeline(label,vs,fs,buffers=[],depth=true){
    return device.createRenderPipelineAsync({label,layout:'auto',vertex:{module,entryPoint:vs,buffers},
@@ -153,8 +155,10 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
  const charts=(async()=>{for(let n=0;n<pages;n+=2){
   await Promise.all(Array.from({length:Math.min(2,pages-n)},(_,i)=>photo('light-'+(n+i),field,n+i)));
  }mip(field,pages,levels);})();
- const [[pip,sky,output],route,module,lookup,mesh,range,water,air,meter,grove]=await Promise.all([shaderPromise,get('assets/path.bin'),wasm,get('assets/sun.lut'),meshPromise,skyPromise,waterPromise,airPromise,get('assets/response.bin?v=2'),groveReady,charts,detailReady]);
+ const [[pip,sky,output],route,module,lookup,mesh,range,water,air,meter,grove,probes]=await Promise.all([shaderPromise,get('assets/path.bin'),wasm,get('assets/sun.lut'),meshPromise,skyPromise,waterPromise,airPromise,get('assets/lens.bin'),groveReady,get('assets/lightfield.gz').then(uncompress),charts,detailReady]);
  if(mesh.pages!==pages)throw Error('Material library mismatch');
+ if(probes.length!==107*55*127*4)throw Error('Light volume dimensions');
+ device.queue.writeTexture({texture:lightGrid},probes,{bytesPerRow:107*4,rowsPerImage:55},gridSize);
  device.queue.writeTexture({texture:lut},lookup,{bytesPerRow:64,rowsPerImage:16},[16,16,16]);
  const {bin,uniforms:camera,visible,cull,cullGrove}=simulation(module,route,mesh.patches,meter,grove?.mesh.patches);
  const faces=group(device,pip,[[0,frame],[1,sampler],[2,field.createView()],[11,tiles.createView()],[12,wrap]]);
@@ -183,19 +187,21 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
   const source=plate.createView();
   sceneTarget=samples>1?aa.createView():source;
   resolveTarget=samples>1?source:undefined;
-  screen=group(device,output,[[0,frame],[1,sampler],[9,source],[10,lut.createView()]]);
+  screen=group(device,output,[[0,frame],[1,sampler],[9,source],[10,lut.createView()],[13,lightGrid.createView()]]);
  }
  const query=stamp?device.createQuerySet({type:'timestamp',count:4}):null;
  const timing=stamp?device.createBuffer({size:32,usage:B.QUERY_RESOLVE|B.COPY_SRC}):null;
  const reader=stamp?device.createBuffer({size:32,usage:B.COPY_DST|B.MAP_READ}):null;
  let busy=false,drawNo=0;
  const info={gpu:adapter.info?.architecture||'',vertices:mesh.vertices+(grove?.mesh.vertices||0),triangles:(mesh.indices+(grove?.mesh.indices||0))/3,transfer:total,width:0,height:0,visible:0,batches:0,times:[]};
- function draw(time,grade=1,motion=1,zoom=1,shutter=0){
+ function draw(time,grade=1,motion=1,zoom=1,shutter=0,grain=true){
   const gate=Math.max(16/9,w/h);
   const tx=(18/19.5)*(w/h)/gate*zoom,ty=tx*h/w;
   bin.view(time,tx,ty,grade,motion,w,h);
   bin.shutter(shutter);
   const n=cull(tx,ty);
+  // The first spare response channel holds the grain switch.
+  camera[35]=grain?1:0;
   air.update(camera);water.update(camera);device.queue.writeBuffer(uniforms,0,camera);
   const enc=device.createCommandEncoder();
   const trial=query&&!(drawNo++%6)&&!busy;
@@ -209,7 +215,7 @@ export async function create(canvas,{onProgress=()=>{},onFault=()=>{},compact=fa
   air.draw(pass);pass.setPipeline(sky);pass.setBindGroup(0,skybox);pass.setVertexBuffer(0,depthMap);pass.setIndexBuffer(gridBuffer,'uint32');pass.drawIndexed(gridIndex.length);
   const trees=grove?cullGrove(tx,ty):0;
   if(trees)count+=grove.draw(pass,trees,visible);
-  water.draw(pass);
+  water.draw(pass,shutter);
   pass.end();
   info.batches=n+trees;info.visible=count/3;info.width=w;info.height=h;
   const finish=enc.beginRenderPass({label:'Screen',timestampWrites:ts(2),colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',storeOp:'store'}]});

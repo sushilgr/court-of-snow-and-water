@@ -32,14 +32,20 @@ fn oct(unit:vec2f)->vec3f{
 }
 struct River{
  @builtin(position) clip:vec4f, @location(0) world:vec3f,
- @location(1) normal:vec3f, @location(2) flow:vec3f, @location(3) opacity:vec2f,
+ @location(1) normal:vec3f, @location(2) flow:vec3f, @location(3) opacity:vec3f,
 }
 @vertex fn waterVS(@location(0) pos:vec4i,@location(1) speed:vec4f,@builtin(instance_index) mesh:u32)->River{
- let fp=blend(mesh);
+ // At film speed, integrate the same velocity field at three shutter
+ // times. The compact and free cameras use a single centred sample.
+ let fp=blend((mesh/3u)%4u);
+ let tap=mesh%3u;
+ let stagger=select(select(0.,-1.,tap==1u),1.,tap==2u);
+ let dt=stagger*cam.viewport.w*(.33333333/24.);
+ let weight=select(select(.42,.29,tap>0u),1.,cam.viewport.w<=0.||mesh>=12u);
  let velocity=(speed.xyz-.5)*16.;
  let n=oct(vec2f(f32(pos.w & 255),f32((pos.w>>8)&255))/255.);
- let world=vec3f(pos.xyz)/4096.+body+velocity*fp.x;
- return River(project(world),world,n,velocity,vec2f(speed.w,fp.y));
+ let world=vec3f(pos.xyz)/4096.+body+velocity*(fp.x+dt);
+ return River(project(world),world,n,velocity,vec3f(speed.w,fp.y,weight));
 }
 fn through(n:vec3f,view:vec3f)->vec3f{
  let reflection=reflect(-view,n);
@@ -84,7 +90,7 @@ fn surroundings(uv:vec2f,y:f32,lod:f32)->vec4f{
  let fresnel=.02037+.97963*pow(1.-facing,5.);
  let reflection=reflect(-view,n);
  let spread=clamp(.15*(length(dpdx(reflection))+length(dpdy(reflection))),0.,1.);
- let mipLevel=clamp(.55+3.21*spread+.71*air,.55,4.);
+ let mipLevel=clamp(1.18+3.35*spread+.85*air,1.18,4.45);
  let bearing=vec2f(.5+atan2(reflection.z,reflection.x+.0000001)*.159154943,acos(clamp(reflection.y,-1.,1.))*.318309886);
  let altitude=smoothstep(.975,2.46,a.world.y);
  let capture=surroundings(bearing,altitude,mipLevel);
@@ -101,12 +107,17 @@ fn surroundings(uv:vec2f,y:f32,lod:f32)->vec4f{
  let focus=mix(490.,54.,spread);
  let transmission=pow(clamp(dot(exitNormal,n),0.,1.),focus)*.069*focus*max(0.,cos(incidence))*(1.-.80*air);
  let scatter=(vec3f(.54)+warm*max(0.,dot(n,sun))*1.18)*vec3f(.816,.924,.962)*air;
- let glow=radiance*(fresnel+.059*spread+.024)+spark*.914+transmission*warm*.546+scatter*.395;
+ let glow=radiance*(fresnel+.059*spread+.024)+spark*.914+transmission*warm*.546+scatter*.425;
  let intensity=glow*7.75;
- let caustic=pow(max(vec3f(.0),intensity/(intensity+vec3f(.86))),vec3f(.405))*(vec3f(1.079,1.05,.978)+vec3f(.098,.05,.018)*smoothstep(.14,.84,-view.x))+vec3f(.32,.334,.306)*pow(1.-facing,2.);
+ let caustic=pow(max(vec3f(.0),intensity/(intensity+vec3f(.86))),vec3f(.405))*(vec3f(1.079,1.05,.978)+vec3f(.098,.05,.018)*smoothstep(.14,.84,-view.x))+vec3f(.218,.226,.208)*pow(1.-facing,2.);
  let glint=max(spec,transmission);
- let alpha=clamp(.153+.747*pow(fresnel,.73)+air*.443+glint*.15,.03,.96)*a.opacity.y;
- return vec4f(caustic,alpha);
+ let alpha=clamp(.187+.674*pow(fresnel,.73)+air*.426+glint*.125,.03,.92)*a.opacity.y;
+ // Match the integrated transparency when the samples coincide.
+ // A narrowing jet covers less than one pixel in the entry gallery.
+ let range=length(cam.eye.xyz-vec3f(0.,1.55,4.8));
+ let coverage=1.-0.365*smoothstep(6.35,15.,range);
+ let opacity=1.-pow(1.-alpha*coverage,a.opacity.z);
+ return vec4f(caustic,opacity);
 }
 fn square(k:u32)->vec2f{
  let a=array<vec2f,6>(vec2f(-1.,-1.),vec2f(-1.,1.),vec2f(1.,1.),vec2f(-1.,-1.),vec2f(1.,1.),vec2f(1.,-1.));

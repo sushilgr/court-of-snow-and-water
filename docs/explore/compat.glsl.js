@@ -112,7 +112,7 @@ void main(){
  if(id==14){c+=vec3(.008,.001,.002);}
  if(id==15){c+=vec3(.067,.032,.021);}
  if(id==16){c+=vec3(.008,.012,.009);}
- pixel=vec4(c,min(gl_FragCoord.w,1.));
+ pixel=vec4(c,max(0.,1.-inversesqrt(gl_FragCoord.w)/6.));
 }
 `];
 
@@ -186,7 +186,7 @@ uniform sampler2D acer;
 in vec2 uv;
 in vec3 glow;
 out vec4 pixel;
-void main(){pixel=vec4(max(texture(acer,uv).rgb*glow,vec3(.045,.019,.008)),min(gl_FragCoord.w,1.));}
+void main(){pixel=vec4(max(texture(acer,uv).rgb*glow,vec3(.045,.019,.008)),max(0.,1.-inversesqrt(gl_FragCoord.w)/6.));}
 `];
 
 const dock=`
@@ -351,6 +351,7 @@ void main(){
 in vec2 uv;
 uniform sampler2D plate;
 uniform sampler3D lut;
+uniform sampler3D lightGrid;
 out vec4 pixel;
 vec4 source(vec2 p){return textureLod(plate,vec2(p.x,1.-p.y),0.);}
 vec3 aa(vec2 p,vec3 c){
@@ -379,9 +380,25 @@ vec3 cameraBlur(vec3 c,float z){
  for(int i=0;i<8;i++)m+=source(uv+v*(float(i)-3.5)*.125).rgb;
  return mix(c,m*.125,mix(.827,.984,smoothstep(5.5,13.,dist))*smoothstep(.7,2.75,dist));
 }
+vec3 grain(vec2 p,float level){
+ if(response[0].w<.5||display.x<.5)return vec3(0.);
+ uint tick=uint(floor(eye.w*24.+.0001)*display.y);
+ uint n=uint(p.x)*1597334677u+uint(p.y)*3812015801u+tick*2798796415u;
+ n=(n^(n>>16u))*2246822519u;
+ n=(n^(n>>13u))*3266489917u;
+ n=n^(n>>16u);
+ vec4 v=(vec4(uvec4(n,n>>8u,n>>16u,n>>24u)&uvec4(255u))-127.5)*.013532;
+ vec3 c=v.x*vec3(.824,.853,.676)+v.yzw*vec3(.567,.522,.737);
+ float power=smoothstep(.022,.227,level)*(1.-.398*smoothstep(.555,.96,level));
+ return c*vec3(1.65,1.99,1.105)*(power*clamp(sqrt(display.w/576.),.74,1.32)*0.94/255.);
+}
 void main(){
  vec4 a=source(uv);
- vec3 scene=cameraBlur(aa(uv,a.rgb),a.a);
+ float z=36.*(1.-a.a)*(1.-a.a);
+ bool distant=a.a<.013;
+ vec3 center=aa(uv,a.rgb);
+ vec3 scene=cameraBlur(center,distant?0.:1./max(1.,z));
+ float agreement=1.-.87*smoothstep(.018,.202,abs(luma(center)-luma(scene)));
  vec3 light=normalize(vec3(-.953,.698,-1.));
  float sd=dot(light,heading.xyz),veil=0.;
  if(sd>.18){
@@ -401,6 +418,16 @@ void main(){
  vec3 stock=look+shade+veil*vec3(.055,.068,.072);
  float val=luma(stock);
  float contrast=.027*(val-.308)*smoothstep(.016,.106,val)*(1.-smoothstep(.50,.81,val));
- pixel=vec4(mix(scene,stock+contrast,display.x),1.);
+ vec2 xy=(uv*2.-1.)*vec2(rt.w,dn.w);
+ vec3 ray=heading.xyz+rt.xyz*xy.x+dn.xyz*xy.y;
+ vec3 r=abs(ray);
+ vec3 exterior=ray/max(max(r.x,r.y),r.z);
+ vec3 local=(eye.xyz+ray*z-vec3(0.,5.,9.5))/vec3(16.,8.,19.);
+ vec3 place=distant?exterior:clamp(local,vec3(-.864),vec3(.864));
+ vec3 cell=(place*vec3(53.,27.,63.)+vec3(53.5,27.5,63.5))/vec3(107.,55.,127.);
+ vec4 grid=(textureLod(lightGrid,cell,0.)-128./255.)*.25;
+ float gain=clamp(((val+contrast)*255.-94.)/66.,-1.,1.5);
+ vec3 room=clamp(1.065*(grid.rgb+grid.w*gain),vec3(-17./255.),vec3(17./255.));
+ pixel=vec4(mix(scene,stock+contrast+room*agreement+grain(uv*display.zw,val),display.x),1.);
 }
 `];

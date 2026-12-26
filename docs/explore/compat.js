@@ -1,9 +1,9 @@
 // Compatibility renderer for devices without an available WebGPU adapter.
 // Uses the compact mesh, texture set and the same time-sampled simulations.
 import {fetchBytes,uncompress} from './assets.js';
-import {simulation,unpack} from './renderer.js?v=2';
+import {simulation,unpack} from './renderer.js?v=3';
 import {images,bitmap,autumn,waterData} from './simulation.js?v=2';
-import * as src from './compat.glsl.js?v=2';
+import * as src from './compat.glsl.js?v=3';
 
 export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
  const g=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance',failIfMajorPerformanceCaveat:true});
@@ -39,7 +39,7 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
  };
  program(room,{lighting:0,tiles:1});
  program(sky,{north:2,east:3,south:4,west:5,overhead:6,below:7});
- program(leaf,{acer:8});program(sheet,{reflectedLight:12});program(pond,{impact:9});program(finish,{plate:10,lut:11});
+ program(leaf,{acer:8});program(sheet,{reflectedLight:12});program(pond,{impact:9});program(finish,{plate:10,lut:11,lightGrid:13});
  const waterIndex=g.getUniformLocation(sheet,'passIndex');
  const dropIndex=g.getUniformLocation(spray,'passIndex');
  function buffer(bytes,kind=array,storage=g.STATIC_DRAW){
@@ -109,11 +109,14 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
  const wasm=get('court.wasm').then(b=>WebAssembly.compile(b));
  const waterReady=wasm.then(module=>waterData(get,module,true,flow));
  const world=get('assets/court-lite.gz').then(async data=>unpack(data,await wasm,(b,k)=>buffer(b,k==='index'?index:array)));
- const [module,route,mesh,range,grade,wind,water,meter]=await Promise.all([
+ const [module,route,mesh,range,grade,wind,water,meter,probes]=await Promise.all([
   wasm,get('assets/path.bin'),world,get('assets/relief.bin'),get('assets/sun.lut'),
-  get('assets/maple.gz').then(uncompress).then(autumn),waterReady,get('assets/response.bin?v=2'),textures
+  get('assets/maple.gz').then(uncompress).then(autumn),waterReady,get('assets/lens.bin'),get('assets/lightfield.gz').then(uncompress),textures
  ]);
  const {bin,uniforms:camera,visible,cull}=simulation(module,route,mesh.patches,meter);
+ if(probes.length!==107*55*127*4)throw Error('Light volume dimensions');
+ texture(13,volume);
+ g.texImage3D(volume,0,g.RGBA8,107,55,127,0,g.RGBA,g.UNSIGNED_BYTE,probes);
  texture(11,volume);
  g.texImage3D(volume,0,g.RGBA8,16,16,16,0,g.RGBA,g.UNSIGNED_BYTE,grade);
  const mainVAO=vao();
@@ -176,11 +179,13 @@ export async function createGL(canvas,{onProgress=()=>{},onFault=()=>{}}={}){
   g.disable(g.BLEND);
  }
  const info={gpu:'WebGL 2',vertices:mesh.vertices,triangles:mesh.indices/3,transfer:total,width:0,height:0,visible:0,batches:0,times:[]};
- function draw(time,grade=1,movement=1,zoom=1,exposure=0){
+ function draw(time,grade=1,movement=1,zoom=1,exposure=0,grain=true){
   const tx=18/19.5*(w/h)/Math.max(16/9,w/h)*zoom,ty=tx*h/w;
   bin.view(time,tx,ty,grade,movement,w,h);
   bin.shutter(exposure);
   const n=cull(tx,ty),leaves=wind.update(camera);
+  // The first spare response channel holds the grain switch.
+  camera[35]=grain?1:0;
   water.update(camera);g.bindBuffer(g.UNIFORM_BUFFER,uniform);
   g.bufferSubData(g.UNIFORM_BUFFER,0,camera);
   g.bindFramebuffer(g.FRAMEBUFFER,frame);g.enable(g.DEPTH_TEST);

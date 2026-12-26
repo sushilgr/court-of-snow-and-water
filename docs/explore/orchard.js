@@ -1,6 +1,6 @@
 // Gallery views change the apparent position of nearby branches against
 // the distant peaks. Keep the front orchard in 3D on the desktop path.
-import {dataBuffer,moduleCheck,group,unpack} from './renderer.js?v=2';
+import {dataBuffer,moduleCheck,group,unpack} from './renderer.js?v=3';
 import {uncompress} from './assets.js';
 export async function openGrove(device,frame,sampler,get,wasm,samples){
  const gpu=GPUBufferUsage;
@@ -24,7 +24,7 @@ export async function openGrove(device,frame,sampler,get,wasm,samples){
    {shaderLocation:0,offset:0,format:'sint16x4'},
    {shaderLocation:1,offset:8,format:'unorm8x4'},
    {shaderLocation:2,offset:12,format:'unorm16x2'}]}]},
-  // The alpha channel in the scene contains reciprocal depth for the shutter.
+  // The alpha channel in the scene stores a distance code for the shutter.
   // At this distance, preserve the far-field value written by the sky.
   fragment:{module,entryPoint:'crown',targets:[{format:'rgba8unorm',writeMask:7}]},
   depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'},
