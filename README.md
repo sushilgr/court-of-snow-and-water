@@ -11,7 +11,7 @@ A 47-second camera move takes us from the shade of an Andalusian courtyard to a 
 - Inspect the [modular architecture](https://sushilgr.github.io/court-of-snow-and-water/#stone), [Zellige constructions](https://sushilgr.github.io/court-of-snow-and-water/#cut) and [material studies](https://sushilgr.github.io/court-of-snow-and-water/#surface).
 - Explore the [fountain simulation](https://sushilgr.github.io/court-of-snow-and-water/#spring), [foliage](https://sushilgr.github.io/court-of-snow-and-water/#leaf) and [landscape](https://sushilgr.github.io/court-of-snow-and-water/#range).
 - [Compare the lighting studies](https://sushilgr.github.io/court-of-snow-and-water/#light) and [trace the Houdini to Unreal Engine workflow](https://sushilgr.github.io/court-of-snow-and-water/#work).
-- [Browse the 21 presentation boards](https://sushilgr.github.io/court-of-snow-and-water/#print) or [download the portfolio](https://sushilgr.github.io/court-of-snow-and-water/portfolio.zip).
+- [Browse the 21 presentation boards](https://sushilgr.github.io/court-of-snow-and-water/#print), [download the portfolio with the assembly film](https://sushilgr.github.io/court-of-snow-and-water/#portfolio-downloads) or [save the boards and credits](https://sushilgr.github.io/court-of-snow-and-water/portfolio.zip?v=studies-27).
 
 The film was rendered in real time in Unreal Engine. The path-tracing comparisons are still tests. This repository contains the web presentation and its media.
 
